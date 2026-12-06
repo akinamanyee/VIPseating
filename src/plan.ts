@@ -105,6 +105,7 @@ export function initialState(): PlannerState {
   return {
     lang: "zh",
     guests: [],
+    trash: [],
     floor: defaultFloor(),
     assignments: {},
     step: "import",
@@ -162,12 +163,34 @@ export function withPlan(state: PlannerState, patch: Partial<PlannerState>): Pla
   const next: PlannerState = {
     lang: patch.lang ?? state.lang,
     guests: patch.guests ?? state.guests,
+    trash: patch.trash ?? state.trash,
     floor: patch.floor ?? state.floor,
     assignments: patch.assignments ?? state.assignments,
     step: patch.step ?? state.step,
   };
   next.assignments = pruneAssignments(next.floor, next.guests, next.assignments);
   return next;
+}
+
+/** Take a guest off the seating list and off any seat. */
+export function trashGuest(state: PlannerState, guestId: string): PlannerState {
+  const guest = state.guests.find((item) => item.id === guestId);
+  if (!guest) return state;
+  return withPlan(state, {
+    guests: state.guests.filter((item) => item.id !== guestId),
+    trash: [...state.trash.filter((item) => item.id !== guestId), guest],
+  });
+}
+
+/** Put a trashed guest back on the list, with no seat. */
+export function restoreGuest(state: PlannerState, guestId: string): PlannerState {
+  const guest = state.trash.find((item) => item.id === guestId);
+  if (!guest) return state;
+  return withPlan(state, {
+    guests: [...state.guests.filter((item) => item.id !== guestId), guest],
+    trash: state.trash.filter((item) => item.id !== guestId),
+    assignments: unseatGuest(state.assignments, guestId),
+  });
 }
 
 export type PlaceResult =
@@ -438,6 +461,9 @@ export function sanitizeState(value: unknown): PlannerState {
   const guests = Array.isArray(value.guests)
     ? value.guests.map((item) => sanitizeGuest(item, seen)).filter((guest): guest is Guest => guest !== null)
     : [];
+  const trash = Array.isArray(value.trash)
+    ? value.trash.map((item) => sanitizeGuest(item, seen)).filter((guest): guest is Guest => guest !== null)
+    : [];
   const floor = sanitizeFloor(value.floor);
   const assignments: Assignments = {};
   if (isRecord(value.assignments)) {
@@ -446,7 +472,7 @@ export function sanitizeState(value: unknown): PlannerState {
       if (id && typeof guestId === "string") assignments[id] = guestId;
     }
   }
-  return withPlan({ lang, step, guests, floor, assignments }, {});
+  return withPlan({ lang, step, guests, trash, floor, assignments }, {});
 }
 
 export function loadState(): PlannerState {

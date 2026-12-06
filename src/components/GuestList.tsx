@@ -16,6 +16,7 @@ interface GuestListProps {
   onUpdate: (id: string, patch: GuestPatch) => void;
   onDelete?: (id: string) => void;
   onUnseat?: (id: string) => void;
+  onTrash?: (id: string) => void;
   onDragStart?: (event: ReactPointerEvent, guestId: string) => void;
 }
 
@@ -30,6 +31,7 @@ export function GuestList({
   onUpdate,
   onDelete,
   onUnseat,
+  onTrash,
   onDragStart,
 }: GuestListProps) {
   const [filter, setFilter] = useState<PriorityFilter>("all");
@@ -137,22 +139,38 @@ export function GuestList({
                         ))}
                       </div>
                   ) : (
-                    <>
-                      <h3 className="text-xl font-semibold leading-snug">{guest.name}</h3>
-                      <p className="mt-1 text-base">
-                        <span className="text-muted">{guestFieldLabel(guest, "title", copy.titleField)}</span>{" "}
-                        {guest.title || copy.none}
-                      </p>
-                      <p className="text-base">
-                        <span className="text-muted">{guestFieldLabel(guest, "company", copy.company)}</span>{" "}
-                        {guest.company || copy.none}
-                      </p>
-                      {guest.extras.map((extra, index) => (
-                        <p key={`${extra.header}:${index}`} className="text-base" data-testid="guest-extra">
-                          <span className="text-muted">{extra.header}</span> {extra.value || copy.none}
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-xl font-semibold leading-snug">{guest.name}</h3>
+                        <p className="mt-1 text-base">
+                          <span className="text-muted">{guestFieldLabel(guest, "title", copy.titleField)}</span>{" "}
+                          {guest.title || copy.none}
                         </p>
-                      ))}
-                    </>
+                        <p className="text-base">
+                          <span className="text-muted">{guestFieldLabel(guest, "company", copy.company)}</span>{" "}
+                          {guest.company || copy.none}
+                        </p>
+                        {guest.extras.map((extra, index) => (
+                          <p key={`${extra.header}:${index}`} className="text-base" data-testid="guest-extra">
+                            <span className="text-muted">{extra.header}</span> {extra.value || copy.none}
+                          </p>
+                        ))}
+                      </div>
+                      {mode === "place" && onTrash && (
+                        <button
+                          type="button"
+                          data-testid="trash-guest"
+                          data-no-drag
+                          aria-label={copy.trashGuest}
+                          title={copy.trashGuest}
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-warn hover:bg-[#fff1ea]"
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => onTrash(guest.id)}
+                        >
+                          <TrashIcon />
+                        </button>
+                      )}
+                    </div>
                   )}
                   {guest.priority && mode !== "priority" && (
                     <p className="mt-2 inline-flex rounded-full bg-[#f3e6dc] px-2 py-0.5 text-sm text-accent">
@@ -219,6 +237,18 @@ export function GuestList({
         </ul>
       )}
     </section>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 7h16" />
+      <path d="M9 7V5h6v2" />
+      <path d="M8 7l1 12h6l1-12" />
+      <path d="M10 11v5" />
+      <path d="M14 11v5" />
+    </svg>
   );
 }
 

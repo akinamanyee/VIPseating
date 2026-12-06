@@ -8,8 +8,10 @@ import {
   centerSeats,
   columnCount,
   initialState,
+  legendEntries,
   nameMatches,
   placeGuest,
+  restoreGuest,
   sanitizeState,
   setColumnCount,
   setRowColumnSeats,
@@ -17,6 +19,7 @@ import {
   setRowTier,
   seatOfGuest,
   swatchForRow,
+  trashGuest,
   unseatGuest,
   withPlan,
 } from "./plan";
@@ -125,6 +128,7 @@ describe("seating rules", () => {
   it("starts with no guests and no assignments", () => {
     const state = initialState();
     expect(state.guests).toEqual([]);
+    expect(state.trash).toEqual([]);
     expect(state.assignments).toEqual({});
     expect(state.lang).toBe("zh");
   });
@@ -256,6 +260,56 @@ describe("seating rules", () => {
     });
     expect(reloaded.assignments).toEqual({ r1c1s1: imported.id });
     expect(nameMatches(reloaded.guests[1].name, "bo")).toBe(true);
+  });
+
+  it("moves a seated guest into trash and restores them unseated", () => {
+    const guest = blankGuest({ name: "陳大文", title: "主席", company: "禮賓處" });
+    const other = blankGuest({ name: "Mary Lee", title: "Director", company: "Office" });
+    let state = withPlan(initialState(), { guests: [guest, other] });
+    const placed = placeGuest(state, guest.id, "r1c1s1");
+    expect(placed.ok).toBe(true);
+    if (!placed.ok) return;
+    state = { ...state, assignments: placed.assignments };
+
+    state = trashGuest(state, guest.id);
+    expect(state.guests).toEqual([other]);
+    expect(state.trash).toEqual([guest]);
+    expect(state.assignments).toEqual({});
+    expect(legendEntries(state.guests, state.assignments).map((entry) => entry.guest.id)).toEqual([other.id]);
+
+    state = withPlan(state, { floor: setRowCount(state.floor, 2) });
+    expect(state.trash).toEqual([guest]);
+
+    const restored = restoreGuest(state, guest.id);
+    expect(restored.trash).toEqual([]);
+    expect(restored.guests.map((item) => item.id)).toEqual([other.id, guest.id]);
+    expect(restored.assignments).toEqual({});
+  });
+
+  it("keeps trash after a refresh and drops that guest from the seats", () => {
+    const state = sanitizeState({
+      guests: [{ id: "g1", name: "Ada", title: "Director", company: "Office" }],
+      trash: [{ id: "g2", name: "Bo", title: "Clerk", company: "Desk" }],
+      assignments: { r1c1s1: "g2", r1c1s2: "g1" },
+    });
+    expect(state.guests.map((guest) => guest.name)).toEqual(["Ada"]);
+    expect(state.trash[0]).toMatchObject({ id: "g2", name: "Bo", title: "Clerk", company: "Desk" });
+    expect(state.assignments).toEqual({ r1c1s2: "g1" });
+
+    const again = sanitizeState(JSON.parse(JSON.stringify(state)));
+    expect(again.trash.map((guest) => guest.id)).toEqual(["g2"]);
+    expect(again.guests.map((guest) => guest.id)).toEqual(["g1"]);
+  });
+
+  it("does not keep the same person in the list and in trash", () => {
+    const state = sanitizeState({
+      guests: [{ id: "g1", name: "Ada", title: "Director", company: "Office" }],
+      trash: [{ id: "g1", name: "Ada", title: "Director", company: "Office" }],
+      assignments: { r1c1s1: "g1" },
+    });
+    expect(state.guests).toHaveLength(1);
+    expect(state.trash).toEqual([]);
+    expect(state.assignments).toEqual({ r1c1s1: "g1" });
   });
 
   it("matches Chinese and English parts of a name", () => {

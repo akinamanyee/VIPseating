@@ -53,6 +53,8 @@ export type StepId = "import" | "priority" | "floor" | "place" | "export";
 export interface PlannerState {
   lang: Lang;
   guests: Guest[];
+  /** Guests removed from the seating list. They are unseated and left off the printed plan. */
+  trash: Guest[];
   floor: FloorPlan;
   assignments: Assignments;
   step: StepId;

@@ -21,7 +21,7 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
   const [paste, setPaste] = useState("");
   const [draft, setDraft] = useState({ name: "", title: "", company: "" });
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"top" | "bottom" | null>(null);
 
   const applyResult = (result: ImportResult) => {
     if (result.error === "no-name-column") {
@@ -44,6 +44,18 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
   return (
     <div className="space-y-6">
       <p className="text-lg">{copy.importLead}</p>
+      {guests.length > 0 && (
+        <ClearGuests
+          copy={copy}
+          confirming={confirming === "top"}
+          onAsk={() => setConfirming("top")}
+          onConfirm={() => {
+            onClear();
+            setConfirming(null);
+          }}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-line bg-card p-4">
           <label className="block text-base font-medium" htmlFor="guest-paste">
@@ -170,32 +182,58 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
             onUpdate={onUpdate}
             onDelete={onDelete}
           />
-          {confirming ? (
-            <div className="rounded-2xl border border-[#e7c4b8] bg-[#fff7f3] p-4">
-              <p>{copy.clearConfirm}</p>
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  className={primaryButton}
-                  onClick={() => {
-                    onClear();
-                    setConfirming(false);
-                  }}
-                >
-                  {copy.confirmClear}
-                </button>
-                <button type="button" className={secondaryButton} onClick={() => setConfirming(false)}>
-                  {copy.cancel}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="text-base font-medium text-warn underline-offset-2 hover:underline" onClick={() => setConfirming(true)}>
-              {copy.clearGuests}
-            </button>
-          )}
+          <ClearGuests
+            copy={copy}
+            confirming={confirming === "bottom"}
+            onAsk={() => setConfirming("bottom")}
+            onConfirm={() => {
+              onClear();
+              setConfirming(null);
+            }}
+            onCancel={() => setConfirming(null)}
+          />
         </>
       )}
     </div>
+  );
+}
+
+function ClearGuests({
+  copy,
+  confirming,
+  onAsk,
+  onConfirm,
+  onCancel,
+}: {
+  copy: Copy;
+  confirming: boolean;
+  onAsk: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (confirming) {
+    return (
+      <div className="rounded-2xl border border-[#e7c4b8] bg-[#fff7f3] p-4" data-testid="clear-confirm">
+        <p>{copy.clearConfirm}</p>
+        <div className="mt-3 flex gap-2">
+          <button type="button" data-testid="confirm-clear" className={primaryButton} onClick={onConfirm}>
+            {copy.confirmClear}
+          </button>
+          <button type="button" className={secondaryButton} onClick={onCancel}>
+            {copy.cancel}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      data-testid="clear-guests"
+      className="text-base font-medium text-warn underline-offset-2 hover:underline"
+      onClick={onAsk}
+    >
+      {copy.clearGuests}
+    </button>
   );
 }

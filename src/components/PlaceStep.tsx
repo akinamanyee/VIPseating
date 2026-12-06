@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { fieldClass, primaryButton, secondaryButton } from "../cx";
 import { format, type Copy } from "../i18n";
-import { nameMatches, seatOfGuest, type GuestPatch } from "../plan";
+import { guestFieldLabel, nameMatches, seatOfGuest, type GuestPatch } from "../plan";
 import { blankGuest, type Assignments, type FloorPlan, type Guest, type Lang } from "../types";
 import { useSeatDrag } from "../useSeatDrag";
 import { EmptyState, GuestList } from "./GuestList";
@@ -13,8 +13,11 @@ interface PlaceStepProps {
   assignments: Assignments;
   copy: Copy;
   lang: Lang;
+  trash: Guest[];
   onPlace: (guestId: string, seatId: string) => "ok" | "occupied" | "missing";
   onUnseat: (guestId: string) => void;
+  onTrash: (guestId: string) => void;
+  onRestore: (guestId: string) => void;
   onUpdate: (id: string, patch: GuestPatch) => void;
   onAdd: (guests: Guest[]) => void;
 }
@@ -23,10 +26,13 @@ export function PlaceStep({
   guests,
   floor,
   assignments,
+  trash,
   copy,
   lang,
   onPlace,
   onUnseat,
+  onTrash,
+  onRestore,
   onUpdate,
   onAdd,
 }: PlaceStepProps) {
@@ -55,7 +61,7 @@ export function PlaceStep({
         </p>
       )}
       <div className="grid items-start gap-6 min-[900px]:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className="space-y-3">
+        <div className="space-y-6">
           <AddGuestForm copy={copy} onAdd={onAdd} />
           <GuestList
             guests={guests}
@@ -67,8 +73,10 @@ export function PlaceStep({
             draggingGuestId={drag.sessionGuestId}
             onUpdate={onUpdate}
             onUnseat={onUnseat}
+            onTrash={onTrash}
             onDragStart={drag.begin}
           />
+          {trash.length > 0 && <TrashList trash={trash} copy={copy} onRestore={onRestore} />}
         </div>
         <SeatingGrid
           mode="edit"
@@ -219,6 +227,47 @@ function AddGuestForm({ copy, onAdd }: { copy: Copy; onAdd: (guests: Guest[]) =>
         </button>
       </div>
     </form>
+  );
+}
+
+function TrashList({
+  trash,
+  copy,
+  onRestore,
+}: {
+  trash: Guest[];
+  copy: Copy;
+  onRestore: (guestId: string) => void;
+}) {
+  return (
+    <section data-testid="trash-list" aria-label={copy.trash}>
+      <h2 className="text-xl font-semibold">{copy.trash}</h2>
+      <ul className="mt-3 space-y-3">
+        {trash.map((guest) => (
+          <li key={guest.id}>
+            <article data-testid="trash-row" className="rounded-2xl border border-line bg-card px-4 py-3">
+              <h3 className="text-xl font-semibold leading-snug">{guest.name}</h3>
+              <p className="mt-1 text-base">
+                <span className="text-muted">{guestFieldLabel(guest, "title", copy.titleField)}</span>{" "}
+                {guest.title || copy.none}
+              </p>
+              <p className="text-base">
+                <span className="text-muted">{guestFieldLabel(guest, "company", copy.company)}</span>{" "}
+                {guest.company || copy.none}
+              </p>
+              <button
+                type="button"
+                data-testid="restore-guest"
+                className="mt-2 text-sm font-medium text-accent underline-offset-2 hover:underline"
+                onClick={() => onRestore(guest.id)}
+              >
+                {copy.restore}
+              </button>
+            </article>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

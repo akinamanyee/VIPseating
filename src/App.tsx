@@ -11,7 +11,9 @@ import {
   loadState,
   patchGuest,
   placeGuest,
+  restoreGuest,
   saveState,
+  trashGuest,
   unseatGuest,
   withPlan,
   type GuestPatch,
@@ -153,7 +155,7 @@ export default function App() {
                 onAdd={addGuests}
                 onUpdate={updateGuest}
                 onDelete={(id) => update((current) => withPlan(current, { guests: current.guests.filter((guest) => guest.id !== id) }))}
-                onClear={() => update((current) => withPlan(current, { guests: [], assignments: {} }))}
+                onClear={() => update((current) => withPlan(current, { guests: [], trash: [], assignments: {} }))}
               />
             )}
             {state.step === "priority" && (
@@ -180,12 +182,15 @@ export default function App() {
             {state.step === "place" && (
               <PlaceStep
                 guests={state.guests}
+                trash={state.trash}
                 floor={state.floor}
                 assignments={state.assignments}
                 copy={copy}
                 lang={state.lang}
                 onPlace={place}
                 onUnseat={(guestId) => update((current) => ({ ...current, assignments: unseatGuest(current.assignments, guestId) }))}
+                onTrash={(guestId) => update((current) => trashGuest(current, guestId))}
+                onRestore={(guestId) => update((current) => restoreGuest(current, guestId))}
                 onUpdate={updateGuest}
                 onAdd={addGuests}
               />
