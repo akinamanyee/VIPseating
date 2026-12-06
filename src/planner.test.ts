@@ -4,9 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { guestsFromPaste } from "./importGuests";
 import { PRECEDENCE_URL } from "./precedence";
+import { getCopy } from "./i18n";
 import {
   centerSeats,
   columnCount,
+  filterGuests,
   initialState,
   legendEntries,
   nameMatches,
@@ -23,7 +25,7 @@ import {
   unseatGuest,
   withPlan,
 } from "./plan";
-import { blankGuest } from "./types";
+import { blankGuest, PRIORITIES } from "./types";
 
 function appSource(): string {
   const srcDir = path.dirname(fileURLToPath(import.meta.url));
@@ -375,6 +377,67 @@ describe("seating rules", () => {
     expect(nameMatches("陳大文 Chan Tai Man", "chan")).toBe(true);
     expect(nameMatches("陳大文 Chan Tai Man", "陳大文")).toBe(true);
     expect(nameMatches("陳大文", "   ")).toBe(false);
+  });
+});
+
+describe("guest priority", () => {
+  it("lists the tags in precedence order and keeps stored LegCo and officiating values", () => {
+    expect([...PRIORITIES]).toEqual([
+      "officiating",
+      "cnl",
+      "legco",
+      "government",
+      "coorganiser",
+      "lab",
+      "strategic",
+      "speaker",
+      "coreunion",
+      "coreassociation",
+      "other",
+    ]);
+
+    const english = getCopy("en").priorities;
+    expect(english.officiating).toBe("Officiating guest");
+    expect(english.legco).toBe("LegCo member");
+    expect(english.cnl).toBe("CNL member");
+    expect(english.lab).toBe("LAB member");
+    expect(english.strategic).toBe("Strategic partner");
+    expect(english.speaker).toBe("Speaker");
+    expect(english.coreunion).toBe("Core union member");
+    expect(english.coreassociation).toBe("Core Association member");
+
+    const chinese = getCopy("zh").priorities;
+    expect(chinese.officiating).toBe("主禮嘉賓");
+    expect(chinese.legco).toBe("立法會議員");
+    expect(chinese.cnl).toBe("CNL成員");
+    expect(chinese.lab).toBe("LAB成員");
+    expect(chinese.strategic).toBe("策略夥伴");
+    expect(chinese.speaker).toBe("講者");
+    expect(chinese.coreunion).toBe("核心工會成員");
+    expect(chinese.coreassociation).toBe("核心協會成員");
+
+    const state = sanitizeState({
+      lang: "en",
+      step: "priority",
+      guests: [
+        { id: "unset", name: "Unset", priority: "" },
+        { id: "other", name: "Other", priority: "other" },
+        { id: "speaker", name: "Speaker", priority: "speaker" },
+        { id: "legco", name: "LegCo", priority: "legco" },
+        { id: "officiating", name: "Officiating", priority: "officiating" },
+        { id: "cnl", name: "CNL", priority: "cnl" },
+      ],
+    });
+    expect(state.guests.find((guest) => guest.id === "legco")?.priority).toBe("legco");
+    expect(state.guests.find((guest) => guest.id === "officiating")?.priority).toBe("officiating");
+    expect(filterGuests(state.guests, "all", true).map((guest) => guest.id)).toEqual([
+      "officiating",
+      "cnl",
+      "legco",
+      "speaker",
+      "other",
+      "unset",
+    ]);
   });
 });
 

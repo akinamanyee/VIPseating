@@ -3,9 +3,15 @@ export type Lang = "zh" | "en";
 export type Priority =
   | ""
   | "officiating"
+  | "cnl"
   | "legco"
   | "government"
   | "coorganiser"
+  | "lab"
+  | "strategic"
+  | "speaker"
+  | "coreunion"
+  | "coreassociation"
   | "other";
 
 export interface ExtraField {
@@ -62,9 +68,15 @@ export interface PlannerState {
 
 export const PRIORITIES = [
   "officiating",
+  "cnl",
   "legco",
   "government",
   "coorganiser",
+  "lab",
+  "strategic",
+  "speaker",
+  "coreunion",
+  "coreassociation",
   "other",
 ] as const satisfies readonly Exclude<Priority, "">[];
 
