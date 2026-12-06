@@ -85,31 +85,43 @@ export function parseDelimitedLine(line: string, delimiter: string): string[] {
  * such as "note" or "Nate" from being swallowed by "name".
  * Chinese headers are exact only: 姓名, 職銜, 機構.
  */
-function fuzzyEnglishField(key: string): Field | null {
+function fuzzyEnglishField(key: string): { field: Field; distance: number; ratio: number } | null {
   if (!/^[a-z]+$/.test(key)) return null;
-  let best: { field: Field; distance: number } | null = null;
+  let best: { field: Field; distance: number; ratio: number } | null = null;
   let tied = false;
   for (const field of ["name", "title", "company"] as const) {
     const distance = damerauLevenshtein(key, field);
     const ratio = distance / Math.max(key.length, field.length);
     if (distance < 1 || distance > 2 || ratio > 0.4) continue;
     if (!best || distance < best.distance) {
-      best = { field, distance };
+      best = { field, distance, ratio };
       tied = false;
     } else if (distance === best.distance && field !== best.field) {
       tied = true;
     }
   }
   if (!best || tied) return null;
-  return best.field;
+  return best;
+}
+
+type HeaderMatch =
+  | { kind: "exact"; field: Field }
+  | { kind: "fuzzy"; field: Field; distance: number; ratio: number }
+  | { kind: "none" };
+
+function matchHeader(value: string): HeaderMatch {
+  const key = normHeader(value);
+  if (!key) return { kind: "none" };
+  const exact = HEADER_FIELDS[key as keyof typeof HEADER_FIELDS];
+  if (exact) return { kind: "exact", field: exact };
+  const fuzzy = fuzzyEnglishField(key);
+  if (!fuzzy) return { kind: "none" };
+  return { kind: "fuzzy", field: fuzzy.field, distance: fuzzy.distance, ratio: fuzzy.ratio };
 }
 
 function fieldForHeader(value: string): Field | null {
-  const key = normHeader(value);
-  if (!key) return null;
-  const exact = HEADER_FIELDS[key as keyof typeof HEADER_FIELDS];
-  if (exact) return exact;
-  return fuzzyEnglishField(key);
+  const match = matchHeader(value);
+  return match.kind === "none" ? null : match.field;
 }
 
 function rowIsHeader(cells: string[]): boolean {
@@ -130,20 +142,48 @@ type ColumnRole =
   | { kind: "extra"; header: string }
   | { kind: "skip" };
 
+/**
+ * Column position does not choose the field.
+ * An exact header claims name, title, or company before any misspelling.
+ * If several misspellings want the same field, the closer one wins.
+ * Every other header stays an extra column.
+ */
 function columnRoles(headers: string[]): ColumnRole[] {
+  const matches = headers.map((header) => ({ header: header.trim(), match: matchHeader(header) }));
+  const roles: ColumnRole[] = matches.map((item) =>
+    item.header && normHeader(item.header) ? { kind: "extra", header: item.header } : { kind: "skip" },
+  );
   const used = new Set<Field>();
-  return headers.map((header) => {
-    const visible = header.trim();
-    const field = fieldForHeader(header);
-    if (field && !used.has(field)) {
-      used.add(field);
-      return { kind: "field", field, header: visible };
-    }
-    if (visible && (field || normHeader(header))) {
-      return { kind: "extra", header: visible };
-    }
-    return { kind: "skip" };
+
+  matches.forEach((item, index) => {
+    if (item.match.kind !== "exact" || used.has(item.match.field)) return;
+    used.add(item.match.field);
+    roles[index] = { kind: "field", field: item.match.field, header: item.header };
   });
+
+  const fuzzyByField = new Map<Field, { index: number; distance: number; ratio: number; header: string }[]>();
+  matches.forEach((item, index) => {
+    if (item.match.kind !== "fuzzy" || used.has(item.match.field)) return;
+    const group = fuzzyByField.get(item.match.field) ?? [];
+    group.push({
+      index,
+      distance: item.match.distance,
+      ratio: item.match.ratio,
+      header: item.header,
+    });
+    fuzzyByField.set(item.match.field, group);
+  });
+
+  for (const field of ["name", "title", "company"] as const) {
+    const group = fuzzyByField.get(field);
+    if (!group || group.length === 0) continue;
+    group.sort((a, b) => a.distance - b.distance || a.ratio - b.ratio || a.index - b.index);
+    const best = group[0];
+    used.add(field);
+    roles[best.index] = { kind: "field", field, header: best.header };
+  }
+
+  return roles;
 }
 
 function damerauLevenshtein(a: string, b: string): number {

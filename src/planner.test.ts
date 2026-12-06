@@ -56,6 +56,20 @@ describe("guest import", () => {
     expect(upper.guests[0]).toMatchObject({ name: "Ann", title: "Head", company: "Bureau" });
   });
 
+  it("reads Chinese headers in any order", () => {
+    const result = guestsFromPaste("機構,姓名,職銜\n禮賓處,陳大文,主席");
+    expect(result.error).toBeUndefined();
+    expect(result.guests[0]).toMatchObject({
+      name: "陳大文",
+      title: "主席",
+      company: "禮賓處",
+      sourceHeaders: { name: "姓名", title: "職銜", company: "機構" },
+      extras: [],
+    });
+    const mixed = guestsFromPaste("Title,機構,姓名\nDirector,大會,陳大文");
+    expect(mixed.guests[0]).toMatchObject({ name: "陳大文", title: "Director", company: "大會" });
+  });
+
   it("accepts a headerless list as name, title, company", () => {
     const result = guestsFromPaste("Ada,Director,Office");
     expect(result.guests[0]).toMatchObject({ name: "Ada", title: "Director", company: "Office" });
@@ -99,6 +113,51 @@ describe("guest import", () => {
     const result = guestsFromPaste("Name,Title,Company,Table\nAda,Director,Office,A");
     expect(result.guests[0].extras).toEqual([{ header: "Table", value: "A" }]);
     expect(result.guests[0].sourceHeaders).toEqual({ name: "Name", title: "Title", company: "Company" });
+  });
+
+  it("keeps an unmatched column wherever it sits", () => {
+    const before = guestsFromPaste("Table,Company,Name,Title\nA,Office,Ada,Director");
+    expect(before.guests[0]).toMatchObject({
+      name: "Ada",
+      title: "Director",
+      company: "Office",
+      sourceHeaders: { name: "Name", title: "Title", company: "Company" },
+      extras: [{ header: "Table", value: "A" }],
+    });
+    const between = guestsFromPaste("Name,Table,Title,Company\nAda,A,Director,Office");
+    expect(between.guests[0]).toMatchObject({
+      name: "Ada",
+      title: "Director",
+      company: "Office",
+      extras: [{ header: "Table", value: "A" }],
+    });
+  });
+
+  it("maps misspelled headers by closeness, not by column position", () => {
+    const reordered = guestsFromPaste("cpmpay,tiltel,nmae\nOffice,Director,Ada");
+    expect(reordered.guests[0]).toMatchObject({
+      name: "Ada",
+      title: "Director",
+      company: "Office",
+      sourceHeaders: { name: "nmae", title: "tiltel", company: "cpmpay" },
+      extras: [],
+    });
+    const exactWins = guestsFromPaste("cpmpay,Name,Company\nWrong,Ada,Office");
+    expect(exactWins.guests[0]).toMatchObject({
+      name: "Ada",
+      title: "",
+      company: "Office",
+      sourceHeaders: { name: "Name", title: "", company: "Company" },
+      extras: [{ header: "cpmpay", value: "Wrong" }],
+    });
+    const closerWins = guestsFromPaste("Table,tiltel,nmae\nA,Director,Ada");
+    expect(closerWins.guests[0]).toMatchObject({
+      name: "Ada",
+      title: "Director",
+      company: "",
+      sourceHeaders: { name: "nmae", title: "tiltel", company: "" },
+      extras: [{ header: "Table", value: "A" }],
+    });
   });
 
   it("keeps a near-miss Chinese header exact and does not map it", () => {

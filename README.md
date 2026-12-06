@@ -26,7 +26,7 @@ npm run build
 
 ## How to use it
 
-1. **匯入 Import.** Choose an `.xlsx` file or paste rows. Headers can be `姓名 / 職銜 / 機構` or `Name / Title / Company`, in either language. A header with one or two wrong letters still maps (`tiltel` to title, `cpmpay` to company). The original header stays visible. A column that matches nothing is kept. Chinese headers stay exact. You can also add one guest at a time.
+1. **匯入 Import.** Choose an `.xlsx` file or paste rows. Headers can be `姓名 / 職銜 / 機構` or `Name / Title / Company`, in either language and in any order. A header with one or two wrong letters still maps (`tiltel` to title, `cpmpay` to company). The original header stays visible. A column that matches nothing is kept. Chinese headers stay exact. You can also add one guest at a time.
 2. **優先次序 Priority (optional).** Tag a guest as Officiating guest, LegCo, Government official, Co-organiser, or Other. Guests with no tag stay on the list and can still be seated. Sort and filter use only this tag.
 3. **場地 Floor plan.** Choose how many seating columns to use. Aisles separate the columns. The usual plan has 3. Set the rows and the seats in each column, and whether the stage is at the front or the back. Mark each row VVIP, VIP, or ordinary. VVIP and VIP use two different colours. The first row of each column marks the center seat. An even seat count marks both middle seats.
 4. **入座 Place.** Drag a guest onto a seat. One guest per seat. Drag the seat, or the card, to move them. **取消入座 / Remove** sends them back to the list. Search by Chinese or English name to highlight the seat. Hover a seat to see title and company.
