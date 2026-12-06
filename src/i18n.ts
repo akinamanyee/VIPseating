@@ -22,7 +22,7 @@ const zh = {
   back: "上一步",
   emptyTitle: "尚未有嘉賓",
   emptyBody: "請匯入 Excel（.xlsx）或貼上名單，或手動新增。程式不會預先加入任何嘉賓。",
-  importLead: "接受欄位：姓名、職銜、機構，或 Name、Title、Company。欄位名稱可用中文或英文。",
+  importLead: "欄位可以是姓名、職銜、機構，或 Name、Title、Company。差一兩個字母仍會對上，原本的欄位名稱會保留。對不上的欄位也會留下。",
   pasteLabel: "貼上名單",
   pastePlaceholder: "第一行可為欄位名稱，其餘每行一位嘉賓。以 Tab 或逗號分隔。",
   pasteAction: "匯入貼上的名單",
@@ -56,22 +56,26 @@ const zh = {
     coorganiser: "合辦機構",
     other: "其他",
   },
-  note: "短註",
-  notePlaceholder: "可留空",
   filter: "篩選",
   filterAll: "全部",
   filterUnset: "未設定",
   sortByPriority: "按優先次序排列",
   sortHint: "排序和篩選只用你標記的優先次序，不會按禮賓署名單自動排列。",
   noFilterMatch: "沒有符合這個篩選的嘉賓。",
-  floorLead: "設定排數、每排座位數和舞台位置。勾選貴賓排後，每一貴賓排會用不同顏色。",
+  floorLead: "設定欄數、排數和每欄座位。欄與欄之間是走道，預設三欄。每一排可以是 VVIP、VIP 或普通，用兩種顏色區分；每一欄的第一排會標出中座。",
+  columns: "欄數",
   rows: "排數",
   seats: "座位數",
-  applySeats: "套用至各排",
+  applySeats: "套用至各欄",
+  columnSeats: "第 {column} 欄座位",
   stage: "舞台",
   stageFront: "舞台在前方",
   stageBack: "舞台在後方",
-  vipRow: "貴賓排",
+  tier: "排別",
+  tierOrdinary: "普通",
+  tierVip: "VIP",
+  tierVvip: "VVIP",
+  centerSeat: "中座",
   rowLabel: "第 {row} 排",
   placeLead: "把嘉賓拖到座位。每個座位只可一位。拖曳座位或名單中的卡片即可調位。",
   search: "搜尋姓名",
@@ -86,7 +90,7 @@ const zh = {
   notSeatedYet: "名單中有相符的嘉賓，尚未入座。",
   dragGuest: "拖曳以入座",
   viewOnly: "此畫面只供查看已完成的座席圖，不能改動。請用較寬的桌面瀏覽器編排。",
-  exportLead: "列印頁會顯示座位編號，以及嘉賓的職銜和機構。",
+  exportLead: "列印頁會顯示座位編號、職銜、機構，以及匯入時保留的其他欄位。",
   print: "列印",
   legend: "嘉賓對照",
   colSeat: "座位",
@@ -94,7 +98,6 @@ const zh = {
   colTitle: "職銜",
   colCompany: "機構",
   colPriority: "優先次序",
-  colNote: "短註",
   notSeated: "未入座",
   none: "—",
   printSubtitle: "座位表",
@@ -125,7 +128,7 @@ const en = {
   back: "Back",
   emptyTitle: "No guests yet",
   emptyBody: "Import an Excel file (.xlsx) or paste a list, or add a guest. This app does not add sample people.",
-  importLead: "Columns: Name, Title, and Company, or 姓名, 職銜, and 機構. Headers may be in either language.",
+  importLead: "Columns can be Name, Title, and Company, or 姓名, 職銜, and 機構. One or two wrong letters still map, and the original header stays visible. A column that matches nothing is kept.",
   pasteLabel: "Paste a list",
   pastePlaceholder: "The first row can be the column names. One guest per line, separated by tabs or commas.",
   pasteAction: "Import pasted list",
@@ -159,22 +162,26 @@ const en = {
     coorganiser: "Co-organiser",
     other: "Other",
   },
-  note: "Note",
-  notePlaceholder: "Optional",
   filter: "Filter",
   filterAll: "All",
   filterUnset: "No priority",
   sortByPriority: "Sort by priority",
   sortHint: "Sort and filter use only the priority you set. Guests are not ranked from the official list.",
   noFilterMatch: "No guests match this filter.",
-  floorLead: "Set the rows, the seats in each row, and where the stage sits. Mark VIP rows. Each VIP row has its own colour.",
+  floorLead: "Set the columns, the rows, and the seats in each column. Aisles separate the columns. The usual plan has 3 columns. Each row can be VVIP, VIP, or ordinary, in two different colours. The first row of each column marks the center seat.",
+  columns: "Columns",
   rows: "Rows",
   seats: "Seats",
-  applySeats: "Apply to all rows",
+  applySeats: "Apply to all columns",
+  columnSeats: "Column {column} seats",
   stage: "Stage",
   stageFront: "Stage at the front",
   stageBack: "Stage at the back",
-  vipRow: "VIP row",
+  tier: "Row type",
+  tierOrdinary: "Ordinary",
+  tierVip: "VIP",
+  tierVvip: "VVIP",
+  centerSeat: "Center",
   rowLabel: "Row {row}",
   placeLead: "Drag a guest onto a seat. One guest per seat. Drag a seat, or the card in the list, to move someone.",
   search: "Search by name",
@@ -189,7 +196,7 @@ const en = {
   notSeatedYet: "A matching guest is on the list and is not seated yet.",
   dragGuest: "Drag to seat",
   viewOnly: "This screen only shows the finished plan. It cannot be edited. Use a wider desktop browser to make changes.",
-  exportLead: "The printed page shows each seat label, plus title and company.",
+  exportLead: "The printed page shows each seat label, title, company, and any extra columns kept from the import.",
   print: "Print",
   legend: "Guest legend",
   colSeat: "Seat",
@@ -197,7 +204,6 @@ const en = {
   colTitle: "Title",
   colCompany: "Company",
   colPriority: "Priority",
-  colNote: "Note",
   notSeated: "Not seated",
   none: "—",
   printSubtitle: "Seating plan",
@@ -214,9 +220,14 @@ export function format(template: string, vars: Record<string, string | number>):
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ""));
 }
 
-export function seatLabel(lang: Lang, row: number, seat: number): string {
-  if (lang === "zh") return `第 ${row} 排 · 第 ${seat} 座`;
-  return `Row ${row} · Seat ${seat}`;
+export function seatLabel(lang: Lang, row: number, column: number, seat: number): string {
+  if (lang === "zh") return `第 ${row} 排 · 第 ${column} 欄 · 第 ${seat} 座`;
+  return `Row ${row} · Column ${column} · Seat ${seat}`;
+}
+
+export function seatNumberLabel(lang: Lang, seat: number): string {
+  if (lang === "zh") return `第 ${seat} 座`;
+  return `Seat ${seat}`;
 }
 
 export function priorityLabel(copy: Copy, priority: Priority): string {

@@ -5,16 +5,18 @@ import {
   parseSeatKey,
   seatKey,
   type Assignments,
+  type ExtraField,
   type FloorPlan,
   type FloorRow,
   type Guest,
   type PlannerState,
   type Priority,
+  type RowTier,
   type StagePosition,
   type StepId,
 } from "./types";
 
-export type GuestPatch = Partial<Pick<Guest, "name" | "title" | "company" | "priority" | "note">>;
+export type GuestPatch = Partial<Pick<Guest, "name" | "title" | "company" | "priority" | "extras">>;
 
 export function patchGuest(guest: Guest, patch: GuestPatch): Guest {
   const next: Guest = { ...guest };
@@ -25,9 +27,20 @@ export function patchGuest(guest: Guest, patch: GuestPatch): Guest {
   }
   if (patch.title !== undefined) next.title = patch.title.trim().slice(0, LIMITS.fieldLength);
   if (patch.company !== undefined) next.company = patch.company.trim().slice(0, LIMITS.fieldLength);
-  if (patch.note !== undefined) next.note = patch.note.slice(0, LIMITS.noteLength);
+  if (patch.extras !== undefined) {
+    next.extras = patch.extras.slice(0, LIMITS.maxExtras).flatMap((extra) => {
+      const header = extra.header.trim().slice(0, LIMITS.fieldLength);
+      if (!header) return [];
+      return [{ header, value: extra.value.trim().slice(0, LIMITS.fieldLength) }];
+    });
+  }
   if (patch.priority !== undefined) next.priority = patch.priority;
   return next;
+}
+
+export function guestFieldLabel(guest: Guest, field: "name" | "title" | "company", fallback: string): string {
+  const header = guest.sourceHeaders?.[field]?.trim();
+  return header ? header : fallback;
 }
 
 export interface VipSwatch {
@@ -51,6 +64,14 @@ const NEUTRAL_SEAT = {
   border: "#e4dccf",
 };
 
+/** One colour for every VVIP row, a second colour for every VIP row. */
+export const VVIP_SWATCH = VIP_SWATCHES[0];
+export const VIP_SWATCH = VIP_SWATCHES[3];
+
+export const DEFAULT_COLUMNS = 3;
+export const DEFAULT_ROWS = 6;
+export const DEFAULT_SEATS = 4;
+
 export function neutralSeat(): { bg: string; border: string } {
   return NEUTRAL_SEAT;
 }
@@ -58,8 +79,26 @@ export function neutralSeat(): { bg: string; border: string } {
 export function defaultFloor(): FloorPlan {
   return {
     stage: "front",
-    rows: Array.from({ length: 6 }, () => ({ seats: 10, vip: false })),
+    rows: Array.from({ length: DEFAULT_ROWS }, () => ({
+      tier: "ordinary" as const,
+      seats: Array.from({ length: DEFAULT_COLUMNS }, () => DEFAULT_SEATS),
+    })),
   };
+}
+
+export function columnCount(floor: FloorPlan): number {
+  return Math.max(1, ...floor.rows.map((row) => row.seats.length));
+}
+
+/** Middle seat, or both middle seats when the count is even. */
+export function centerSeats(count: number): number[] {
+  if (!Number.isInteger(count) || count < 1) return [];
+  if (count % 2 === 1) return [(count + 1) / 2];
+  return [count / 2, count / 2 + 1];
+}
+
+export function isCenterSeat(rowIndex: number, seatCount: number, seatNumber: number): boolean {
+  return rowIndex === 0 && centerSeats(seatCount).includes(seatNumber);
 }
 
 export function initialState(): PlannerState {
@@ -79,21 +118,21 @@ export function clamp(value: number, min: number, max: number): number {
 
 export function allSeatKeys(floor: FloorPlan): string[] {
   const keys: string[] = [];
-  floor.rows.forEach((row, index) => {
-    for (let seat = 1; seat <= row.seats; seat += 1) {
-      keys.push(seatKey(index + 1, seat));
-    }
+  floor.rows.forEach((row, rowIndex) => {
+    row.seats.forEach((count, columnIndex) => {
+      for (let seat = 1; seat <= count; seat += 1) {
+        keys.push(seatKey(rowIndex + 1, columnIndex + 1, seat));
+      }
+    });
   });
   return keys;
 }
 
 export function swatchForRow(rows: FloorRow[], rowIndex: number): VipSwatch | null {
-  if (!rows[rowIndex]?.vip) return null;
-  let ordinal = 0;
-  for (let index = 0; index <= rowIndex; index += 1) {
-    if (rows[index]?.vip) ordinal += 1;
-  }
-  return VIP_SWATCHES[(ordinal - 1) % VIP_SWATCHES.length] ?? null;
+  const tier = rows[rowIndex]?.tier;
+  if (tier === "vvip") return VVIP_SWATCH;
+  if (tier === "vip") return VIP_SWATCH;
+  return null;
 }
 
 export function displayRowIndexes(floor: FloorPlan): number[] {
@@ -172,30 +211,52 @@ export function seatOfGuest(assignments: Assignments, guestId: string): string |
   return null;
 }
 
+export function setColumnCount(floor: FloorPlan, count: number): FloorPlan {
+  const nextCount = clamp(count, 1, LIMITS.maxColumns);
+  return {
+    ...floor,
+    rows: floor.rows.map((row) => {
+      const seats = row.seats.slice(0, nextCount);
+      const seed = seats[seats.length - 1] ?? DEFAULT_SEATS;
+      while (seats.length < nextCount) seats.push(seed);
+      return { ...row, seats };
+    }),
+  };
+}
+
 export function setRowCount(floor: FloorPlan, count: number): FloorPlan {
   const nextCount = clamp(count, 1, LIMITS.maxRows);
-  const rows = floor.rows.slice(0, nextCount).map((row) => ({ ...row }));
-  const seed = rows[rows.length - 1]?.seats ?? 10;
-  while (rows.length < nextCount) rows.push({ seats: seed, vip: false });
+  const rows = floor.rows.slice(0, nextCount).map((row) => ({ ...row, seats: [...row.seats] }));
+  const seed = rows[rows.length - 1]?.seats ?? Array.from({ length: DEFAULT_COLUMNS }, () => DEFAULT_SEATS);
+  while (rows.length < nextCount) rows.push({ tier: "ordinary", seats: [...seed] });
   return { ...floor, rows };
 }
 
-export function setRowSeats(floor: FloorPlan, rowIndex: number, seats: number): FloorPlan {
-  if (!floor.rows[rowIndex]) return floor;
-  const rows = floor.rows.map((row, index) =>
-    index === rowIndex ? { ...row, seats: clamp(seats, 1, LIMITS.maxSeats) } : row,
-  );
+export function setRowColumnSeats(
+  floor: FloorPlan,
+  rowIndex: number,
+  columnIndex: number,
+  seats: number,
+): FloorPlan {
+  const row = floor.rows[rowIndex];
+  if (!row || columnIndex < 0 || columnIndex >= row.seats.length) return floor;
+  const count = clamp(seats, 1, LIMITS.maxSeats);
+  const rows = floor.rows.map((item, index) => {
+    if (index !== rowIndex) return item;
+    return { ...item, seats: item.seats.map((value, seatIndex) => (seatIndex === columnIndex ? count : value)) };
+  });
   return { ...floor, rows };
 }
 
 export function setAllSeats(floor: FloorPlan, seats: number): FloorPlan {
   const count = clamp(seats, 1, LIMITS.maxSeats);
-  return { ...floor, rows: floor.rows.map((row) => ({ ...row, seats: count })) };
+  return { ...floor, rows: floor.rows.map((row) => ({ ...row, seats: row.seats.map(() => count) })) };
 }
 
-export function setRowVip(floor: FloorPlan, rowIndex: number, vip: boolean): FloorPlan {
+export function setRowTier(floor: FloorPlan, rowIndex: number, tier: RowTier): FloorPlan {
   if (!floor.rows[rowIndex]) return floor;
-  const rows = floor.rows.map((row, index) => (index === rowIndex ? { ...row, vip } : row));
+  if (tier !== "ordinary" && tier !== "vip" && tier !== "vvip") return floor;
+  const rows = floor.rows.map((row, index) => (index === rowIndex ? { ...row, tier } : row));
   return { ...floor, rows };
 }
 
@@ -238,6 +299,7 @@ export interface LegendEntry {
   guest: Guest;
   seatId: string | null;
   row: number | null;
+  column: number | null;
   seat: number | null;
 }
 
@@ -251,12 +313,13 @@ export function legendEntries(guests: Guest[], assignments: Assignments): Legend
       guest,
       seatId,
       row: parsed?.row ?? null,
+      column: parsed?.column ?? null,
       seat: parsed?.seat ?? null,
     };
     if (parsed) seated.push(entry);
     else waiting.push(entry);
   }
-  seated.sort((a, b) => a.row! - b.row! || a.seat! - b.seat!);
+  seated.sort((a, b) => a.row! - b.row! || a.column! - b.column! || a.seat! - b.seat!);
   return [...seated, ...waiting];
 }
 
@@ -283,8 +346,55 @@ function sanitizeGuest(value: unknown, seen: Set<string>): Guest | null {
     title: typeof value.title === "string" ? value.title.trim().slice(0, LIMITS.fieldLength) : "",
     company: typeof value.company === "string" ? value.company.trim().slice(0, LIMITS.fieldLength) : "",
     priority,
-    note: typeof value.note === "string" ? value.note.trim().slice(0, LIMITS.noteLength) : "",
+    sourceHeaders: sanitizeSourceHeaders(value.sourceHeaders),
+    extras: sanitizeExtras(value.extras),
   };
+}
+
+function sanitizeSourceHeaders(value: unknown): Guest["sourceHeaders"] {
+  if (!isRecord(value)) return null;
+  const read = (key: string) =>
+    typeof value[key] === "string" ? value[key].trim().slice(0, LIMITS.fieldLength) : "";
+  const headers = { name: read("name"), title: read("title"), company: read("company") };
+  if (!headers.name && !headers.title && !headers.company) return null;
+  return headers;
+}
+
+function sanitizeExtras(value: unknown): ExtraField[] {
+  if (!Array.isArray(value)) return [];
+  const extras: ExtraField[] = [];
+  for (const item of value.slice(0, LIMITS.maxExtras)) {
+    if (!isRecord(item)) continue;
+    const header = typeof item.header === "string" ? item.header.trim().slice(0, LIMITS.fieldLength) : "";
+    if (!header) continue;
+    const cell = typeof item.value === "string" ? item.value.trim().slice(0, LIMITS.fieldLength) : "";
+    extras.push({ header, value: cell });
+  }
+  return extras;
+}
+
+function tierFromRow(row: Record<string, unknown>): RowTier {
+  if (row.tier === "vvip" || row.tier === "vip" || row.tier === "ordinary") return row.tier;
+  if (row.vip === true) return "vip";
+  return "ordinary";
+}
+
+function seatsFromRow(row: Record<string, unknown>): number[] | null {
+  if (Array.isArray(row.seats)) {
+    const seats: number[] = [];
+    for (const value of row.seats.slice(0, LIMITS.maxColumns)) {
+      const numeric = typeof value === "number" ? value : Number(value);
+      if (!Number.isFinite(numeric)) continue;
+      seats.push(clamp(numeric, 1, LIMITS.maxSeats));
+    }
+    return seats.length > 0 ? seats : null;
+  }
+  if (typeof row.seats === "number" || typeof row.seats === "string") {
+    const numeric = Number(row.seats);
+    if (!Number.isFinite(numeric)) return null;
+    return [clamp(numeric, 1, LIMITS.maxSeats)];
+  }
+  return null;
 }
 
 function sanitizeFloor(value: unknown): FloorPlan {
@@ -292,14 +402,29 @@ function sanitizeFloor(value: unknown): FloorPlan {
   if (!isRecord(value)) return fallback;
   const stage: StagePosition = value.stage === "back" ? "back" : "front";
   if (!Array.isArray(value.rows) || value.rows.length === 0) return { ...fallback, stage };
-  const rows: FloorRow[] = [];
+  const parsed: FloorRow[] = [];
   for (const row of value.rows.slice(0, LIMITS.maxRows)) {
     if (!isRecord(row)) continue;
-    const seats = clamp(typeof row.seats === "number" ? row.seats : Number(row.seats), 1, LIMITS.maxSeats);
-    rows.push({ seats, vip: row.vip === true });
+    const seats = seatsFromRow(row);
+    if (!seats) continue;
+    parsed.push({ seats, tier: tierFromRow(row) });
   }
-  if (rows.length === 0) return { ...fallback, stage };
+  if (parsed.length === 0) return { ...fallback, stage };
+  const width = Math.min(LIMITS.maxColumns, Math.max(...parsed.map((row) => row.seats.length)));
+  const rows = parsed.map((row) => {
+    const seats = row.seats.slice(0, width);
+    const seed = seats[seats.length - 1] ?? DEFAULT_SEATS;
+    while (seats.length < width) seats.push(seed);
+    return { tier: row.tier, seats };
+  });
   return { stage, rows };
+}
+
+function canonicalSeatId(id: string): string | null {
+  if (/^r\d+c\d+s\d+$/.test(id)) return id;
+  const legacy = /^r(\d+)s(\d+)$/.exec(id);
+  if (legacy) return `r${legacy[1]}c1s${legacy[2]}`;
+  return null;
 }
 
 export function sanitizeState(value: unknown): PlannerState {
@@ -317,7 +442,8 @@ export function sanitizeState(value: unknown): PlannerState {
   const assignments: Assignments = {};
   if (isRecord(value.assignments)) {
     for (const [seat, guestId] of Object.entries(value.assignments)) {
-      if (typeof guestId === "string") assignments[seat] = guestId;
+      const id = canonicalSeatId(seat);
+      if (id && typeof guestId === "string") assignments[id] = guestId;
     }
   }
   return withPlan({ lang, step, guests, floor, assignments }, {});

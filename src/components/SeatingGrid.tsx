@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
-import { format, seatLabel, type Copy } from "../i18n";
-import { displayRowIndexes, neutralSeat, swatchForRow } from "../plan";
-import { parseSeatKey, seatKey, type Assignments, type FloorPlan, type Guest, type Lang } from "../types";
+import { format, seatLabel, seatNumberLabel, type Copy } from "../i18n";
+import { displayRowIndexes, guestFieldLabel, isCenterSeat, neutralSeat, swatchForRow } from "../plan";
+import { parseSeatKey, seatKey, type Assignments, type FloorPlan, type Guest, type Lang, type RowTier } from "../types";
 
 type GridMode = "edit" | "view" | "print";
 
@@ -126,127 +126,158 @@ export function SeatingGrid({
       aria-label={copy.diagram}
     >
       <div className={mode === "print" ? "w-full" : "overflow-x-auto pb-2"}>
-        <div className="w-full">
+        <div className={mode === "print" ? "w-full" : "w-max min-w-full"}>
           {floor.stage === "front" && <StageBar label={copy.stage} />}
           <div className={floor.stage === "front" ? "mt-4" : ""}>
             {order.map((rowIndex) => {
               const row = floor.rows[rowIndex];
               const rowNumber = rowIndex + 1;
               const swatch = swatchForRow(floor.rows, rowIndex);
+              const tierLabel = tierName(copy, row.tier);
               return (
                 <div
                   key={rowNumber}
                   className="mb-2 flex items-stretch gap-2"
                   data-row={rowNumber}
+                  data-tier={row.tier}
                   data-vip={swatch ? "true" : "false"}
                   data-vip-color={swatch?.id ?? ""}
                 >
-                  <div className="flex w-20 shrink-0 flex-col justify-center">
+                  <div className="flex w-24 shrink-0 flex-col justify-center">
                     <span className="text-sm font-medium">{format(copy.rowLabel, { row: rowNumber })}</span>
                     {swatch && (
                       <span
                         className="mt-1 inline-flex w-fit rounded-full px-2 py-0.5 text-xs font-medium text-white"
                         style={{ backgroundColor: swatch.chip }}
                       >
-                        {copy.vipRow}
+                        {tierLabel}
                       </span>
                     )}
                   </div>
-                  <div
-                    className="grid flex-1 gap-2"
-                      style={{
-                      gridTemplateColumns:
-                        mode === "print"
-                          ? `repeat(${row.seats}, minmax(0, 1fr))`
-                          : `repeat(${row.seats}, minmax(${mode === "view" ? "10rem" : "5.5rem"}, 1fr))`,
-                      minWidth: mode === "print" ? undefined : "100%",
-                    }}
-                  >
-                    {Array.from({ length: row.seats }, (_, seatIndex) => {
-                      const seatNumber = seatIndex + 1;
-                      const id = seatKey(rowNumber, seatNumber);
-                      const guest = guestsById.get(assignments[id] ?? "");
-                      const label = seatLabel(lang, rowNumber, seatNumber);
-                      const hit = matchesQuery(guest, query);
-                      const blocked = Boolean(overSeat === id && guest && draggingGuestId && guest.id !== draggingGuestId);
-                      const allowed = overSeat === id && (!guest || guest.id === draggingGuestId) && Boolean(draggingGuestId);
-                      const outline = blocked
-                        ? "outline outline-[3px] outline-offset-2 outline-[#9c3418]"
-                        : allowed
-                          ? "outline outline-[3px] outline-offset-2 outline-[#2f6b32]"
-                          : hit
-                            ? "outline outline-4 outline-offset-2 outline-[#c47b12]"
-                            : "";
-                      return (
+                  <div className="flex min-w-0 flex-1 items-stretch">
+                    {row.seats.map((seatCount, columnIndex) => (
+                      <Fragment key={columnIndex}>
+                        {columnIndex > 0 && (
+                          <div
+                            className="mx-1 flex w-6 shrink-0 justify-center"
+                            data-testid={mode === "print" ? undefined : "aisle"}
+                            aria-hidden="true"
+                          >
+                            <div className="h-full border-l-2 border-dashed border-[#c4b8a4]" />
+                          </div>
+                        )}
                         <div
-                          key={id}
-                          className={cx(
-                            "print-seat flex min-h-24 flex-col rounded-xl border px-2.5 py-2",
-                            mode === "edit" && guest && "cursor-grab",
-                            outline,
-                          )}
+                          data-testid={mode === "print" ? undefined : "seat-column"}
+                          data-column={columnIndex + 1}
+                          className="grid flex-1 gap-2"
                           style={{
-                            backgroundColor: swatch?.bg ?? neutral.bg,
-                            borderColor: swatch?.border ?? neutral.border,
-                            boxShadow: swatch ? `inset 4px 0 0 ${swatch.chip}` : undefined,
-                          }}
-                          {...(mode === "print"
-                            ? { "data-print-seat": id }
-                            : {
-                                "data-seat-id": id,
-                                "data-testid": "seat",
-                                "data-occupied": guest ? "true" : "false",
-                                "data-search-hit": hit ? "true" : "false",
-                                "data-vip": swatch ? "true" : "false",
-                              })}
-                          onPointerDown={(event) => {
-                            if (mode !== "edit" || !guest || !onSeatPointerDown) return;
-                            onSeatPointerDown(event, guest.id);
-                          }}
-                          onClick={(event) => {
-                            if (mode === "print" || !guest) return;
-                            if (ignoreClick?.()) return;
-                            const rect = event.currentTarget.getBoundingClientRect();
-                            setPinnedTip((current) => (current?.seatId === id ? null : placeTip(id, guest, rect)));
+                            flex: `${seatCount} 1 0%`,
+                            gridTemplateColumns:
+                              mode === "print"
+                                ? `repeat(${seatCount}, minmax(0, 1fr))`
+                                : `repeat(${seatCount}, minmax(${mode === "view" ? "10rem" : "5.5rem"}, 1fr))`,
                           }}
                         >
-                          <p className={cx("leading-tight text-muted", mode === "view" ? "text-sm whitespace-nowrap" : "text-xs")}>
-                            {label}
-                          </p>
-                          {guest ? (
-                            <>
-                              <p className="mt-1 text-lg font-semibold leading-snug">{guest.name}</p>
-                              {mode === "print" && (
-                                <p className="mt-1 text-xs leading-snug text-muted">
-                                  {guest.title || copy.none}
-                                  {" · "}
-                                  {guest.company || copy.none}
+                          {Array.from({ length: seatCount }, (_, seatIndex) => {
+                            const seatNumber = seatIndex + 1;
+                            const columnNumber = columnIndex + 1;
+                            const id = seatKey(rowNumber, columnNumber, seatNumber);
+                            const guest = guestsById.get(assignments[id] ?? "");
+                            const label =
+                              mode === "print"
+                                ? seatLabel(lang, rowNumber, columnNumber, seatNumber)
+                                : seatNumberLabel(lang, seatNumber);
+                            const center = isCenterSeat(rowIndex, seatCount, seatNumber);
+                            const hit = matchesQuery(guest, query);
+                            const blocked = Boolean(overSeat === id && guest && draggingGuestId && guest.id !== draggingGuestId);
+                            const allowed = overSeat === id && (!guest || guest.id === draggingGuestId) && Boolean(draggingGuestId);
+                            const outline = blocked
+                              ? "outline outline-[3px] outline-offset-2 outline-[#9c3418]"
+                              : allowed
+                                ? "outline outline-[3px] outline-offset-2 outline-[#2f6b32]"
+                                : hit
+                                  ? "outline outline-4 outline-offset-2 outline-[#c47b12]"
+                                  : "";
+                            return (
+                              <div
+                                key={id}
+                                className={cx(
+                                  "print-seat flex min-h-24 flex-col rounded-xl border px-2.5 py-2",
+                                  mode === "edit" && guest && "cursor-grab",
+                                  outline,
+                                )}
+                                style={{
+                                  backgroundColor: swatch?.bg ?? neutral.bg,
+                                  borderColor: swatch?.border ?? neutral.border,
+                                  boxShadow: swatch ? `inset 4px 0 0 ${swatch.chip}` : undefined,
+                                }}
+                                {...(mode === "print"
+                                  ? { "data-print-seat": id, "data-center": center ? "true" : "false" }
+                                  : {
+                                      "data-seat-id": id,
+                                      "data-testid": "seat",
+                                      "data-occupied": guest ? "true" : "false",
+                                      "data-search-hit": hit ? "true" : "false",
+                                      "data-vip": swatch ? "true" : "false",
+                                      "data-tier": row.tier,
+                                      "data-center": center ? "true" : "false",
+                                    })}
+                                onPointerDown={(event) => {
+                                  if (mode !== "edit" || !guest || !onSeatPointerDown) return;
+                                  onSeatPointerDown(event, guest.id);
+                                }}
+                                onClick={(event) => {
+                                  if (mode === "print" || !guest) return;
+                                  if (ignoreClick?.()) return;
+                                  const rect = event.currentTarget.getBoundingClientRect();
+                                  setPinnedTip((current) => (current?.seatId === id ? null : placeTip(id, guest, rect)));
+                                }}
+                              >
+                                <p className={cx("leading-tight text-muted", mode === "view" ? "text-sm whitespace-nowrap" : "text-xs")}>
+                                  {label}
                                 </p>
-                              )}
-                              {mode === "edit" && onUnseat && (
-                                <button
-                                  type="button"
-                                  data-testid="unseat"
-                                  data-no-drag
-                                  className="mt-auto pt-1 text-left text-sm font-medium text-accent underline-offset-2 hover:underline"
-                                  onPointerDown={(event) => event.stopPropagation()}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    onUnseat(guest.id);
-                                  }}
-                                >
-                                  {copy.unseat}
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            <p className="mt-1 text-sm text-muted">
-                              {draggingGuestId && overSeat === id ? copy.dropHere : copy.emptySeat}
-                            </p>
-                          )}
+                                {center && (
+                                  <p data-testid="center-seat" className="text-xs font-semibold text-accent">
+                                    {copy.centerSeat}
+                                  </p>
+                                )}
+                                {guest ? (
+                                  <>
+                                    <p className="mt-1 text-lg font-semibold leading-snug">{guest.name}</p>
+                                    {mode === "print" && (
+                                      <p className="mt-1 text-xs leading-snug text-muted">
+                                        {guest.title || copy.none}
+                                        {" · "}
+                                        {guest.company || copy.none}
+                                      </p>
+                                    )}
+                                    {mode === "edit" && onUnseat && (
+                                      <button
+                                        type="button"
+                                        data-testid="unseat"
+                                        data-no-drag
+                                        className="mt-auto pt-1 text-left text-sm font-medium text-accent underline-offset-2 hover:underline"
+                                        onPointerDown={(event) => event.stopPropagation()}
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          onUnseat(guest.id);
+                                        }}
+                                      >
+                                        {copy.unseat}
+                                      </button>
+                                    )}
+                                  </>
+                                ) : (
+                                  <p className="mt-1 text-sm text-muted">
+                                    {draggingGuestId && overSeat === id ? copy.dropHere : copy.emptySeat}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
-                      );
-                    })}
+                      </Fragment>
+                    ))}
                   </div>
                 </div>
               );
@@ -267,20 +298,42 @@ export function SeatingGrid({
             className="pointer-events-none fixed z-50 w-64 rounded-xl border border-line bg-card p-3 shadow-lg"
             style={{ top: tip.top, left: tip.left }}
           >
-            <p className="text-base font-semibold">{tip.guest.name}</p>
-            <p className="mt-2 text-sm text-muted">{copy.titleField}</p>
-            <p className="text-lg" data-testid="tooltip-title">
-              {tip.guest.title || copy.none}
-            </p>
-            <p className="mt-2 text-sm text-muted">{copy.company}</p>
-            <p className="text-lg" data-testid="tooltip-company">
-              {tip.guest.company || copy.none}
-            </p>
+            <TipBody guest={tip.guest} seatId={tip.seatId} copy={copy} lang={lang} />
           </div>,
           document.body,
         )}
     </div>
   );
+}
+
+function TipBody({ guest, seatId, copy, lang }: { guest: Guest; seatId: string; copy: Copy; lang: Lang }) {
+  const parsed = parseSeatKey(seatId);
+  return (
+    <>
+      <p className="text-base font-semibold">{guest.name}</p>
+      {parsed && <p className="text-sm text-muted">{seatLabel(lang, parsed.row, parsed.column, parsed.seat)}</p>}
+      <p className="mt-2 text-sm text-muted">{guestFieldLabel(guest, "title", copy.titleField)}</p>
+      <p className="text-lg" data-testid="tooltip-title">
+        {guest.title || copy.none}
+      </p>
+      <p className="mt-2 text-sm text-muted">{guestFieldLabel(guest, "company", copy.company)}</p>
+      <p className="text-lg" data-testid="tooltip-company">
+        {guest.company || copy.none}
+      </p>
+      {guest.extras.map((extra, index) => (
+        <div key={`${extra.header}:${index}`} className="mt-2">
+          <p className="text-sm text-muted">{extra.header}</p>
+          <p className="text-lg">{extra.value || copy.none}</p>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function tierName(copy: Copy, tier: RowTier): string {
+  if (tier === "vvip") return copy.tierVvip;
+  if (tier === "vip") return copy.tierVip;
+  return copy.tierOrdinary;
 }
 
 function StageBar({ label }: { label: string }) {
@@ -292,7 +345,7 @@ export function findSeatLabel(lang: Lang, assignments: Assignments, guestId: str
     if (id !== guestId) continue;
     const parsed = parseSeatKey(seat);
     if (!parsed) return null;
-    return seatLabel(lang, parsed.row, parsed.seat);
+    return seatLabel(lang, parsed.row, parsed.column, parsed.seat);
   }
   return null;
 }

@@ -5,10 +5,16 @@ import { describe, expect, it } from "vitest";
 import { guestsFromPaste } from "./importGuests";
 import { PRECEDENCE_URL } from "./precedence";
 import {
+  centerSeats,
+  columnCount,
   initialState,
   nameMatches,
   placeGuest,
+  sanitizeState,
+  setColumnCount,
+  setRowColumnSeats,
   setRowCount,
+  setRowTier,
   swatchForRow,
   unseatGuest,
   withPlan,
@@ -49,6 +55,8 @@ describe("guest import", () => {
   it("accepts a headerless list as name, title, company", () => {
     const result = guestsFromPaste("Ada,Director,Office");
     expect(result.guests[0]).toMatchObject({ name: "Ada", title: "Director", company: "Office" });
+    expect(result.guests[0].sourceHeaders).toBeNull();
+    expect(result.guests[0].extras).toEqual([]);
   });
 
   it("keeps commas that are inside quotes", () => {
@@ -70,6 +78,46 @@ describe("guest import", () => {
     const result = guestsFromPaste("姓名,Title,機構\n陳大文,Chair,大會");
     expect(result.guests[0]).toMatchObject({ name: "陳大文", title: "Chair", company: "大會" });
   });
+
+  it("maps headers that are one or two letters off and keeps the original text", () => {
+    const result = guestsFromPaste("nmae,tiltel,cpmpay\nAda,Director,Office");
+    expect(result.error).toBeUndefined();
+    expect(result.guests[0]).toMatchObject({
+      name: "Ada",
+      title: "Director",
+      company: "Office",
+      sourceHeaders: { name: "nmae", title: "tiltel", company: "cpmpay" },
+      extras: [],
+    });
+  });
+
+  it("keeps a column that matches nothing", () => {
+    const result = guestsFromPaste("Name,Title,Company,Table\nAda,Director,Office,A");
+    expect(result.guests[0].extras).toEqual([{ header: "Table", value: "A" }]);
+    expect(result.guests[0].sourceHeaders).toEqual({ name: "Name", title: "Title", company: "Company" });
+  });
+
+  it("keeps a near-miss Chinese header exact and does not map it", () => {
+    const shifted = guestsFromPaste("姓名,職街,機構\n陳大文,主席,禮賓處");
+    expect(shifted.error).toBeUndefined();
+    expect(shifted.guests[0]).toMatchObject({
+      name: "陳大文",
+      title: "",
+      company: "禮賓處",
+      extras: [{ header: "職街", value: "主席" }],
+    });
+
+    const missingName = guestsFromPaste("姓明\t職銜\t機構\n陳大文\t主席\t禮賓處");
+    expect(missingName.error).toBe("no-name-column");
+    expect(missingName.guests).toEqual([]);
+  });
+
+  it("does not treat a short personal name as a header", () => {
+    const result = guestsFromPaste("Nate,Director,Office");
+    expect(result.error).toBeUndefined();
+    expect(result.guests.map((guest) => guest.name)).toEqual(["Nate"]);
+    expect(result.guests[0].sourceHeaders).toBeNull();
+  });
 });
 
 describe("seating rules", () => {
@@ -83,16 +131,16 @@ describe("seating rules", () => {
   it("places one guest on an empty seat and moves them without leaving a copy", () => {
     const guest = blankGuest({ name: "陳大文", title: "主席", company: "禮賓處" });
     let state = { ...initialState(), guests: [guest] };
-    const first = placeGuest(state, guest.id, "r1s5");
+    const first = placeGuest(state, guest.id, "r1c2s2");
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     state = { ...state, assignments: first.assignments };
-    expect(state.assignments).toEqual({ r1s5: guest.id });
+    expect(state.assignments).toEqual({ r1c2s2: guest.id });
 
-    const moved = placeGuest(state, guest.id, "r2s1");
+    const moved = placeGuest(state, guest.id, "r2c1s1");
     expect(moved.ok).toBe(true);
     if (!moved.ok) return;
-    expect(moved.assignments).toEqual({ r2s1: guest.id });
+    expect(moved.assignments).toEqual({ r2c1s1: guest.id });
   });
 
   it("refuses a second guest on an occupied seat", () => {
@@ -101,39 +149,75 @@ describe("seating rules", () => {
     const state = {
       ...initialState(),
       guests: [first, second],
-      assignments: { r1s1: first.id },
+      assignments: { r1c1s1: first.id },
     };
-    const result = placeGuest(state, second.id, "r1s1");
+    const result = placeGuest(state, second.id, "r1c1s1");
     expect(result).toEqual({ ok: false, reason: "occupied" });
-    expect(state.assignments).toEqual({ r1s1: first.id });
+    expect(state.assignments).toEqual({ r1c1s1: first.id });
   });
 
   it("returns a removed guest to the list by clearing the seat", () => {
     const guest = blankGuest({ name: "陳大文" });
-    const cleared = unseatGuest({ r1s5: guest.id }, guest.id);
+    const cleared = unseatGuest({ r1c2s2: guest.id }, guest.id);
     expect(cleared).toEqual({});
   });
 
   it("drops assignments that no longer fit the floor", () => {
     const guest = blankGuest({ name: "陳大文" });
-    const state = { ...initialState(), guests: [guest], assignments: { r4s1: guest.id } };
+    const state = { ...initialState(), guests: [guest], assignments: { r4c1s1: guest.id } };
     const next = withPlan(state, { floor: setRowCount(state.floor, 2) });
     expect(next.assignments).toEqual({});
     expect(next.guests).toEqual([guest]);
   });
 
-  it("gives each VIP row a different colour and leaves other rows neutral", () => {
+  it("starts with three columns and marks the center seats of the first row", () => {
+    const floor = initialState().floor;
+    expect(columnCount(floor)).toBe(3);
+    expect(floor.rows).toHaveLength(6);
+    expect(floor.rows.every((row) => row.tier === "ordinary" && row.seats.length === 3)).toBe(true);
+    expect(centerSeats(4)).toEqual([2, 3]);
+    expect(centerSeats(5)).toEqual([3]);
+    expect(centerSeats(1)).toEqual([1]);
+  });
+
+  it("changes the column count and the seats in one column of one row", () => {
+    let floor = setColumnCount(initialState().floor, 4);
+    expect(floor.rows.every((row) => row.seats.length === 4)).toBe(true);
+    floor = setRowColumnSeats(floor, 0, 3, 6);
+    expect(floor.rows[0].seats).toEqual([4, 4, 4, 6]);
+    expect(floor.rows[1].seats).toEqual([4, 4, 4, 4]);
+    floor = setColumnCount(floor, 2);
+    expect(floor.rows[0].seats).toEqual([4, 4]);
+  });
+
+  it("uses one colour for every VVIP row and a different colour for VIP", () => {
     const rows = [
-      { seats: 10, vip: true },
-      { seats: 10, vip: false },
-      { seats: 10, vip: true },
+      { seats: [4, 4, 4], tier: "vvip" as const },
+      { seats: [4, 4, 4], tier: "ordinary" as const },
+      { seats: [4, 4, 4], tier: "vip" as const },
+      { seats: [4, 4, 4], tier: "vvip" as const },
     ];
-    const first = swatchForRow(rows, 0);
-    const second = swatchForRow(rows, 2);
-    expect(first?.id).toBe("cinnabar");
+    const vvip = swatchForRow(rows, 0);
+    const vip = swatchForRow(rows, 2);
+    expect(vvip?.id).toBe("cinnabar");
     expect(swatchForRow(rows, 1)).toBeNull();
-    expect(second?.id).toBe("teal");
-    expect(second?.bg).not.toBe(first?.bg);
+    expect(vip?.id).toBe("navy");
+    expect(swatchForRow(rows, 3)?.id).toBe(vvip?.id);
+    expect(vip?.bg).not.toBe(vvip?.bg);
+    expect(setRowTier({ stage: "front", rows }, 1, "vip").rows[1].tier).toBe("vip");
+  });
+
+  it("reads an older single-block floor and drops a stored guest note", () => {
+    const state = sanitizeState({
+      guests: [{ id: "g1", name: "Ada", title: "Director", company: "Office", note: "Strategic partner" }],
+      floor: { stage: "front", rows: [{ seats: 8, vip: true }, { seats: 8, vip: false }] },
+      assignments: { r1s3: "g1" },
+    });
+    expect(state.guests[0]).not.toHaveProperty("note");
+    expect(state.guests[0]).toMatchObject({ name: "Ada", title: "Director", company: "Office", extras: [] });
+    expect(state.floor.rows[0]).toEqual({ tier: "vip", seats: [8] });
+    expect(state.floor.rows[1].tier).toBe("ordinary");
+    expect(state.assignments).toEqual({ r1c1s3: "g1" });
   });
 
   it("matches Chinese and English parts of a name", () => {
@@ -151,5 +235,7 @@ describe("protocol reference", () => {
     expect(source).not.toMatch(/\bfetch\s*\(/);
     expect(source).not.toMatch(/XMLHttpRequest/);
     expect(source).not.toMatch(/<iframe/i);
+    expect(source).not.toMatch(/notePlaceholder/);
+    expect(source).not.toMatch(/短註/);
   });
 });

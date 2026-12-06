@@ -8,20 +8,36 @@ export type Priority =
   | "coorganiser"
   | "other";
 
+export interface ExtraField {
+  header: string;
+  value: string;
+}
+
+/** Original header cells from an imported sheet. Empty string means that column was absent. */
+export interface SourceHeaders {
+  name: string;
+  title: string;
+  company: string;
+}
+
 export interface Guest {
   id: string;
   name: string;
   title: string;
   company: string;
   priority: Priority;
-  note: string;
+  sourceHeaders: SourceHeaders | null;
+  extras: ExtraField[];
 }
 
 export type StagePosition = "front" | "back";
 
+export type RowTier = "ordinary" | "vip" | "vvip";
+
 export interface FloorRow {
-  seats: number;
-  vip: boolean;
+  /** Seat count for each aisle-separated column, left to right. */
+  seats: number[];
+  tier: RowTier;
 }
 
 export interface FloorPlan {
@@ -54,22 +70,23 @@ export const STEPS: StepId[] = ["import", "priority", "floor", "place", "export"
 
 export const LIMITS = {
   maxRows: 40,
+  maxColumns: 8,
   maxSeats: 40,
-  noteLength: 80,
   fieldLength: 300,
+  maxExtras: 24,
   maxImport: 1000,
 };
 
 export const STORAGE_KEY = "vip-seating-planner.v1";
 
-export function seatKey(row: number, seat: number): string {
-  return `r${row}s${seat}`;
+export function seatKey(row: number, column: number, seat: number): string {
+  return `r${row}c${column}s${seat}`;
 }
 
-export function parseSeatKey(id: string): { row: number; seat: number } | null {
-  const match = /^r(\d+)s(\d+)$/.exec(id);
+export function parseSeatKey(id: string): { row: number; column: number; seat: number } | null {
+  const match = /^r(\d+)c(\d+)s(\d+)$/.exec(id);
   if (!match) return null;
-  return { row: Number(match[1]), seat: Number(match[2]) };
+  return { row: Number(match[1]), column: Number(match[2]), seat: Number(match[3]) };
 }
 
 export function createId(): string {
@@ -83,6 +100,8 @@ export function blankGuest(fields: {
   name: string;
   title?: string;
   company?: string;
+  sourceHeaders?: SourceHeaders | null;
+  extras?: ExtraField[];
 }): Guest {
   return {
     id: createId(),
@@ -90,6 +109,16 @@ export function blankGuest(fields: {
     title: (fields.title ?? "").trim().slice(0, LIMITS.fieldLength),
     company: (fields.company ?? "").trim().slice(0, LIMITS.fieldLength),
     priority: "",
-    note: "",
+    sourceHeaders: fields.sourceHeaders
+      ? {
+          name: fields.sourceHeaders.name.trim().slice(0, LIMITS.fieldLength),
+          title: fields.sourceHeaders.title.trim().slice(0, LIMITS.fieldLength),
+          company: fields.sourceHeaders.company.trim().slice(0, LIMITS.fieldLength),
+        }
+      : null,
+    extras: (fields.extras ?? []).slice(0, LIMITS.maxExtras).map((extra) => ({
+      header: extra.header.trim().slice(0, LIMITS.fieldLength),
+      value: extra.value.trim().slice(0, LIMITS.fieldLength),
+    })),
   };
 }
