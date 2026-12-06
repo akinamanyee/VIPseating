@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "PingFang TC", "PingFang HK", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", "WenQuanYi Micro Hei", "Droid Sans Fallback", ui-sans-serif, sans-serif;
+  --color-paper: #f4f0e7;
+  --color-card: #fffdf9;
+  --color-ink: #221e19;
+  --color-muted: #6b645b;
+  --color-line: #e5dccb;
+  --color-accent: #8c2f2f;
+  --color-placed: #e6e1d8;
+  --color-placed-ink: #4e4943;
+  --color-warn: #8a3b12;
+  --color-stage: #2b261f;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.print-sheet {
+  display: none;
+}
+
+.print-sheet.is-preview {
+  display: block;
+}
+
+.stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  border-radius: 999px;
+  background: var(--color-stage);
+  color: #f6f1e7;
+  letter-spacing: 0.35em;
+  font-size: 1.05rem;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: white !important;
+    font-size: 11pt;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    display: block !important;
+    box-shadow: none !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-seat,
+  tr {
+    break-inside: avoid;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
