@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { fieldClass, primaryButton } from "../cx";
+import { fieldClass, primaryButton, secondaryButton } from "../cx";
 import { format, type Copy } from "../i18n";
 import { nameMatches, seatOfGuest, type GuestPatch } from "../plan";
-import type { Assignments, FloorPlan, Guest, Lang } from "../types";
+import { blankGuest, type Assignments, type FloorPlan, type Guest, type Lang } from "../types";
 import { useSeatDrag } from "../useSeatDrag";
 import { EmptyState, GuestList } from "./GuestList";
 import { SeatingGrid } from "./SeatingGrid";
@@ -16,6 +16,7 @@ interface PlaceStepProps {
   onPlace: (guestId: string, seatId: string) => "ok" | "occupied" | "missing";
   onUnseat: (guestId: string) => void;
   onUpdate: (id: string, patch: GuestPatch) => void;
+  onAdd: (guests: Guest[]) => void;
 }
 
 export function PlaceStep({
@@ -27,6 +28,7 @@ export function PlaceStep({
   onPlace,
   onUnseat,
   onUpdate,
+  onAdd,
 }: PlaceStepProps) {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -53,18 +55,21 @@ export function PlaceStep({
         </p>
       )}
       <div className="grid items-start gap-6 min-[900px]:grid-cols-[20rem_minmax(0,1fr)]">
-        <GuestList
-          guests={guests}
-          assignments={assignments}
-          copy={copy}
-          lang={lang}
-          mode="place"
-          query={query}
-          draggingGuestId={drag.sessionGuestId}
-          onUpdate={onUpdate}
-          onUnseat={onUnseat}
-          onDragStart={drag.begin}
-        />
+        <div className="space-y-3">
+          <AddGuestForm copy={copy} onAdd={onAdd} />
+          <GuestList
+            guests={guests}
+            assignments={assignments}
+            copy={copy}
+            lang={lang}
+            mode="place"
+            query={query}
+            draggingGuestId={drag.sessionGuestId}
+            onUpdate={onUpdate}
+            onUnseat={onUnseat}
+            onDragStart={drag.begin}
+          />
+        </div>
         <SeatingGrid
           mode="edit"
           floor={floor}
@@ -129,6 +134,91 @@ export function ViewPlan({
         {copy.print}
       </button>
     </div>
+  );
+}
+
+function AddGuestForm({ copy, onAdd }: { copy: Copy; onAdd: (guests: Guest[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({ name: "", title: "", company: "" });
+  const [error, setError] = useState<string | null>(null);
+
+  const close = () => {
+    setOpen(false);
+    setDraft({ name: "", title: "", company: "" });
+    setError(null);
+  };
+
+  if (!open) {
+    return (
+      <button type="button" data-testid="place-add-guest" className={secondaryButton} onClick={() => setOpen(true)}>
+        {copy.addGuest}
+      </button>
+    );
+  }
+
+  return (
+    <form
+      data-testid="place-add-form"
+      className="space-y-2 rounded-2xl border border-line bg-card p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!draft.name.trim()) {
+          setError(copy.nameRequired);
+          return;
+        }
+        onAdd([blankGuest(draft)]);
+        close();
+      }}
+    >
+      <h2 className="text-base font-medium">{copy.addLegend}</h2>
+      <label className="block text-sm text-muted" htmlFor="place-add-name">
+        {copy.name}
+        <input
+          id="place-add-name"
+          data-testid="place-add-name"
+          className={fieldClass}
+          value={draft.name}
+          aria-invalid={error ? true : undefined}
+          onChange={(event) => {
+            setDraft((current) => ({ ...current, name: event.target.value }));
+            setError(null);
+          }}
+        />
+      </label>
+      <label className="block text-sm text-muted" htmlFor="place-add-title">
+        {copy.titleField}
+        <input
+          id="place-add-title"
+          data-testid="place-add-title"
+          className={fieldClass}
+          value={draft.title}
+          onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+        />
+      </label>
+      <label className="block text-sm text-muted" htmlFor="place-add-company">
+        {copy.company}
+        <input
+          id="place-add-company"
+          data-testid="place-add-company"
+          className={fieldClass}
+          value={draft.company}
+          onChange={(event) => setDraft((current) => ({ ...current, company: event.target.value }))}
+        />
+      </label>
+      {error && (
+        <p role="alert" data-testid="place-add-error" className="text-base text-warn">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button type="submit" data-testid="place-add-save" className={primaryButton}>
+          {copy.addGuest}
+        </button>
+        <button type="button" data-testid="place-add-cancel" className={secondaryButton} onClick={close}>
+          {copy.cancel}
+        </button>
+      </div>
+    </form>
   );
 }
 

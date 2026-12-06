@@ -15,6 +15,7 @@ import {
   setRowColumnSeats,
   setRowCount,
   setRowTier,
+  seatOfGuest,
   swatchForRow,
   unseatGuest,
   withPlan,
@@ -218,6 +219,43 @@ describe("seating rules", () => {
     expect(state.floor.rows[0]).toEqual({ tier: "vip", seats: [8] });
     expect(state.floor.rows[1].tier).toBe("ordinary");
     expect(state.assignments).toEqual({ r1c1s3: "g1" });
+  });
+
+  it("stores a guest added by hand the same way as an imported guest", () => {
+    const imported = blankGuest({ name: "Ada", title: "Director", company: "Office" });
+    const added = blankGuest({ name: "  Bo  ", title: "  ", company: "" });
+    expect(added.name).toBe("Bo");
+    expect(added.title).toBe("");
+    expect(added.company).toBe("");
+    expect(added.id).not.toBe(imported.id);
+    expect(added.priority).toBe("");
+    expect(added.sourceHeaders).toBeNull();
+    expect(added.extras).toEqual([]);
+
+    const seated = placeGuest({ ...initialState(), guests: [imported] }, imported.id, "r1c1s1");
+    expect(seated.ok).toBe(true);
+    if (!seated.ok) return;
+    const state = withPlan(
+      { ...initialState(), guests: [imported], assignments: seated.assignments, step: "place" },
+      { guests: [imported, added, blankGuest({ name: "   " })].filter((guest) => guest.name.trim()) },
+    );
+    expect(seatOfGuest(state.assignments, added.id)).toBeNull();
+    expect(state.assignments).toEqual({ r1c1s1: imported.id });
+    expect(state.guests.map((guest) => guest.name)).toEqual(["Ada", "Bo"]);
+
+    const reloaded = sanitizeState(JSON.parse(JSON.stringify(state)) as unknown);
+    expect(reloaded.step).toBe("place");
+    expect(reloaded.guests.map((guest) => guest.name)).toEqual(["Ada", "Bo"]);
+    expect(reloaded.guests[1]).toMatchObject({
+      id: added.id,
+      title: "",
+      company: "",
+      priority: "",
+      sourceHeaders: null,
+      extras: [],
+    });
+    expect(reloaded.assignments).toEqual({ r1c1s1: imported.id });
+    expect(nameMatches(reloaded.guests[1].name, "bo")).toBe(true);
   });
 
   it("matches Chinese and English parts of a name", () => {

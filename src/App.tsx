@@ -187,6 +187,7 @@ export default function App() {
                 onPlace={place}
                 onUnseat={(guestId) => update((current) => ({ ...current, assignments: unseatGuest(current.assignments, guestId) }))}
                 onUpdate={updateGuest}
+                onAdd={addGuests}
               />
             )}
             {state.step === "export" && (
