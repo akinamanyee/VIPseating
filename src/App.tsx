@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FloorEditor } from "./components/FloorEditor";
 import { GuestList } from "./components/GuestList";
+import { GuestSearch } from "./components/GuestSearch";
 import { ImportPanel } from "./components/ImportPanel";
 import { PlaceStep, ViewPlan } from "./components/PlaceStep";
 import { PrintSheet } from "./components/PrintSheet";
@@ -18,7 +19,7 @@ import {
   withPlan,
   type GuestPatch,
 } from "./plan";
-import { STEPS, type Guest, type PlannerState, type StepId } from "./types";
+import { STEPS, type Assignments, type Guest, type Lang, type PlannerState, type StepId } from "./types";
 import { useViewOnly } from "./useViewOnly";
 
 export default function App() {
@@ -159,18 +160,13 @@ export default function App() {
               />
             )}
             {state.step === "priority" && (
-              <div className="space-y-4">
-                <p className="text-lg">{copy.priorityLead}</p>
-                <GuestList
-                  guests={state.guests}
-                  assignments={state.assignments}
-                  copy={copy}
-                  lang={state.lang}
-                  mode="priority"
-                  query=""
-                  onUpdate={updateGuest}
-                />
-              </div>
+              <PriorityStep
+                guests={state.guests}
+                assignments={state.assignments}
+                copy={copy}
+                lang={state.lang}
+                onUpdate={updateGuest}
+              />
             )}
             {state.step === "floor" && (
               <FloorEditor
@@ -208,6 +204,45 @@ export default function App() {
         </>
       )}
       <PrintSheet preview={!viewOnly && state.step === "export"} state={state} copy={copy} />
+    </div>
+  );
+}
+
+function PriorityStep({
+  guests,
+  assignments,
+  copy,
+  lang,
+  onUpdate,
+}: {
+  guests: Guest[];
+  assignments: Assignments;
+  copy: Copy;
+  lang: Lang;
+  onUpdate: (id: string, patch: GuestPatch) => void;
+}) {
+  const [query, setQuery] = useState("");
+  return (
+    <div className="space-y-4">
+      <p className="text-lg">{copy.priorityLead}</p>
+      <GuestSearch
+        copy={copy}
+        lang={lang}
+        query={query}
+        onQuery={setQuery}
+        guests={guests}
+        assignments={assignments}
+        showPriority
+      />
+      <GuestList
+        guests={guests}
+        assignments={assignments}
+        copy={copy}
+        lang={lang}
+        mode="priority"
+        query={query}
+        onUpdate={onUpdate}
+      />
     </div>
   );
 }

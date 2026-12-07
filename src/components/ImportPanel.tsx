@@ -4,6 +4,7 @@ import { format, type Copy } from "../i18n";
 import { guestsFromPaste, guestsFromXlsx, type ImportResult } from "../importGuests";
 import type { GuestPatch } from "../plan";
 import { blankGuest, type Assignments, type Guest, type Lang } from "../types";
+import { GuestSearch } from "./GuestSearch";
 import { EmptyState, GuestList } from "./GuestList";
 
 interface ImportPanelProps {
@@ -19,6 +20,7 @@ interface ImportPanelProps {
 
 export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, onDelete, onClear }: ImportPanelProps) {
   const [paste, setPaste] = useState("");
+  const [query, setQuery] = useState("");
   const [draft, setDraft] = useState({ name: "", title: "", company: "" });
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [confirming, setConfirming] = useState<"top" | "bottom" | null>(null);
@@ -172,13 +174,21 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
         <EmptyState copy={copy} />
       ) : (
         <>
+          <GuestSearch
+            copy={copy}
+            lang={lang}
+            query={query}
+            onQuery={setQuery}
+            guests={guests}
+            assignments={assignments}
+          />
           <GuestList
             guests={guests}
             assignments={assignments}
             copy={copy}
             lang={lang}
             mode="import"
-            query=""
+            query={query}
             onUpdate={onUpdate}
             onDelete={onDelete}
           />

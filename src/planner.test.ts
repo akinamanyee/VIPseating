@@ -441,6 +441,20 @@ describe("guest priority", () => {
   });
 });
 
+describe("column labels and search copy", () => {
+  it("names each column and answers a missing name in both languages", () => {
+    const zh = getCopy("zh");
+    const en = getCopy("en");
+    expect(zh.columnLabel).toBe("第 {column} 欄");
+    expect(en.columnLabel).toBe("Column {column}");
+    expect(zh.searchMiss).toBe("沒有。名單中沒有這個姓名。");
+    expect(en.searchMiss).toBe("No. That name is not on the list.");
+    expect(zh.searchUnseated).toBe("尚未入座");
+    expect(en.searchUnseated).toBe("Not seated");
+    expect(appSource()).not.toMatch(/scrollIntoView/);
+  });
+});
+
 describe("protocol reference", () => {
   it("points at the official page and never fetches it", () => {
     expect(PRECEDENCE_URL).toBe("https://www.protocol.gov.hk/en/precedence.html");

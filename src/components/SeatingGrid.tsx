@@ -49,7 +49,6 @@ export function SeatingGrid({
   onUnseat,
   ignoreClick,
 }: SeatingGridProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
   const [hoverTip, setHoverTip] = useState<Tip | null>(null);
   const [pinnedTip, setPinnedTip] = useState<Tip | null>(null);
   const order = displayRowIndexes(floor);
@@ -61,12 +60,6 @@ export function SeatingGrid({
     draggingGuestId,
   });
   hoverRef.current = { mode, assignments, guestsById, draggingGuestId };
-
-  useEffect(() => {
-    if (mode === "print" || !query.trim()) return;
-    const hit = rootRef.current?.querySelector('[data-search-hit="true"]');
-    hit?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [mode, query]);
 
   useEffect(() => {
     if (mode === "print") return;
@@ -118,9 +111,10 @@ export function SeatingGrid({
     return { seatId, guest, top, left };
   };
 
+  const headerSeats = floor.rows[order[0]]?.seats;
+
   return (
     <div
-      ref={rootRef}
       className="min-w-0"
       data-testid={mode === "print" ? "print-grid" : "seating-grid"}
       aria-label={copy.diagram}
@@ -129,6 +123,9 @@ export function SeatingGrid({
         <div className={mode === "print" ? "w-full" : "w-max min-w-full"}>
           {floor.stage === "front" && <StageBar label={copy.stage} />}
           <div className={floor.stage === "front" ? "mt-4" : ""}>
+            {mode !== "print" && headerSeats && headerSeats.length > 0 && (
+              <ColumnHeaders seats={headerSeats} copy={copy} />
+            )}
             {order.map((rowIndex) => {
               const row = floor.rows[rowIndex];
               const rowNumber = rowIndex + 1;
@@ -327,6 +324,29 @@ function TipBody({ guest, seatId, copy, lang }: { guest: Guest; seatId: string; 
         </div>
       ))}
     </>
+  );
+}
+
+function ColumnHeaders({ seats, copy }: { seats: number[]; copy: Copy }) {
+  return (
+    <div className="mb-2 flex items-end gap-2" data-testid="column-headers">
+      <div className="w-24 shrink-0" />
+      <div className="flex min-w-0 flex-1 items-end">
+        {seats.map((seatCount, columnIndex) => (
+          <Fragment key={columnIndex}>
+            {columnIndex > 0 && <div className="mx-1 w-6 shrink-0" aria-hidden="true" />}
+            <div
+              data-testid="column-label"
+              data-column={columnIndex + 1}
+              className="min-w-0 text-center text-lg text-ink"
+              style={{ flex: `${seatCount} 1 0%` }}
+            >
+              {format(copy.columnLabel, { column: columnIndex + 1 })}
+            </div>
+          </Fragment>
+        ))}
+      </div>
+    </div>
   );
 }
 

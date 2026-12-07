@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { fieldClass, primaryButton, secondaryButton } from "../cx";
-import { format, type Copy } from "../i18n";
-import { guestFieldLabel, nameMatches, seatOfGuest, type GuestPatch } from "../plan";
+import type { Copy } from "../i18n";
+import { guestFieldLabel, type GuestPatch } from "../plan";
 import { blankGuest, type Assignments, type FloorPlan, type Guest, type Lang } from "../types";
 import { useSeatDrag } from "../useSeatDrag";
+import { GuestSearch } from "./GuestSearch";
 import { EmptyState, GuestList } from "./GuestList";
 import { SeatingGrid } from "./SeatingGrid";
 
@@ -54,7 +55,14 @@ export function PlaceStep({
   return (
     <div className="space-y-4">
       <p className="text-lg">{copy.placeLead}</p>
-      <SearchField copy={copy} query={query} onQuery={setQuery} guests={guests} assignments={assignments} />
+      <GuestSearch
+        copy={copy}
+        lang={lang}
+        query={query}
+        onQuery={setQuery}
+        guests={guests}
+        assignments={assignments}
+      />
       {notice && (
         <p role="status" data-testid="place-notice" className="text-base text-warn">
           {notice}
@@ -127,7 +135,14 @@ export function ViewPlan({
       <p data-testid="view-only-note" className="rounded-2xl bg-card px-4 py-3 text-base text-muted">
         {copy.viewOnly}
       </p>
-      <SearchField copy={copy} query={query} onQuery={setQuery} guests={guests} assignments={assignments} />
+      <GuestSearch
+        copy={copy}
+        lang={lang}
+        query={query}
+        onQuery={setQuery}
+        guests={guests}
+        assignments={assignments}
+      />
       {guests.length === 0 ? <EmptyState copy={copy} /> : null}
       <SeatingGrid
         mode="view"
@@ -271,47 +286,3 @@ function TrashList({
   );
 }
 
-function SearchField({
-  copy,
-  query,
-  onQuery,
-  guests,
-  assignments,
-}: {
-  copy: Copy;
-  query: string;
-  onQuery: (value: string) => void;
-  guests: Guest[];
-  assignments: Assignments;
-}) {
-  const seatedHits = Object.values(assignments).filter((guestId) => {
-    const guest = guests.find((item) => item.id === guestId);
-    return guest ? nameMatches(guest.name, query) : false;
-  }).length;
-  const unseatedHits = guests.filter(
-    (guest) => nameMatches(guest.name, query) && !seatOfGuest(assignments, guest.id),
-  ).length;
-
-  return (
-    <div>
-      <label className="block text-base font-medium" htmlFor="guest-search">
-        {copy.search}
-        <input
-          id="guest-search"
-          data-testid="guest-search"
-          className={fieldClass}
-          placeholder={copy.searchPlaceholder}
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-        />
-      </label>
-      {query.trim() && (
-        <p role="status" className="mt-2 text-base text-muted" data-testid="search-status">
-          {seatedHits > 0 ? format(copy.searchHits, { count: seatedHits }) : ""}
-          {seatedHits > 0 && unseatedHits > 0 ? " " : ""}
-          {unseatedHits > 0 ? copy.notSeatedYet : ""}
-        </p>
-      )}
-    </div>
-  );
-}
