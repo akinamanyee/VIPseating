@@ -94,28 +94,56 @@ function scrollGuestCardIntoView(guestId: string): void {
   if (!(card instanceof HTMLElement)) return;
   const list = card.closest("[data-testid='place-guest-scroll']");
   if (list instanceof HTMLElement) {
-    scrollInsideList(list, card);
+    revealInPlaceList(list, card);
     return;
   }
-  scrollIntoWindow(card);
+  revealInWindow(card);
 }
 
-function scrollInsideList(list: HTMLElement, card: HTMLElement): void {
+/**
+ * On Place the guest cards sit in their own box, under the search results.
+ * Move that box until the card is inside it. If the box itself is below the
+ * screen, move the page just enough to show the card. The seating diagram is
+ * sticky, so it stays beside the list.
+ */
+function revealInPlaceList(list: HTMLElement, card: HTMLElement): void {
+  const floor = navFloor();
+  const ceiling = window.innerHeight - 8;
   const listRect = list.getBoundingClientRect();
   const cardRect = card.getBoundingClientRect();
-  if (cardRect.top >= listRect.top && cardRect.bottom <= listRect.bottom) return;
-  if (cardRect.height >= listRect.height || cardRect.top < listRect.top) {
+  const viewTop = Math.max(listRect.top, floor);
+  const viewBottom = Math.min(listRect.bottom, ceiling);
+  const room = viewBottom - viewTop;
+  const fitsInView = room >= 48 && cardRect.top >= viewTop && cardRect.bottom <= viewBottom;
+  if (fitsInView) return;
+
+  if (room < 48) {
     list.scrollTop += cardRect.top - listRect.top;
-    return;
+  } else if (cardRect.height >= room || cardRect.top < viewTop) {
+    list.scrollTop += cardRect.top - viewTop;
+  } else {
+    list.scrollTop += cardRect.bottom - viewBottom;
   }
-  list.scrollTop += cardRect.bottom - listRect.bottom;
+
+  const next = card.getBoundingClientRect();
+  if (next.top >= floor && next.bottom <= ceiling) return;
+  window.scrollTo({ top: Math.max(0, window.scrollY + next.top - floor) });
 }
 
-function scrollIntoWindow(card: HTMLElement): void {
+function revealInWindow(card: HTMLElement): void {
   const rect = card.getBoundingClientRect();
+  const floor = navFloor();
+  const ceiling = window.innerHeight - 8;
+  if (rect.top >= floor && rect.bottom <= ceiling) return;
+  if (rect.top < floor || rect.height > ceiling - floor) {
+    window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - floor) });
+    return;
+  }
+  window.scrollTo({ top: Math.max(0, window.scrollY + rect.bottom - ceiling) });
+}
+
+function navFloor(): number {
   const nav = document.querySelector("nav");
-  const topLimit = nav instanceof HTMLElement ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
-  if (rect.top >= topLimit && rect.bottom <= window.innerHeight) return;
-  const top = window.scrollY + rect.top - topLimit - 8;
-  window.scrollTo({ top: Math.max(0, top) });
+  const bottom = nav instanceof HTMLElement ? nav.getBoundingClientRect().bottom : 0;
+  return Math.max(0, bottom) + 8;
 }
