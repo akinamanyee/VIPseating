@@ -51,6 +51,12 @@ describe("seating workbook", () => {
     expect(written).not.toContain("優先");
   });
 
+  it("keeps a mixed name in one horizontal cell", () => {
+    const seated = guest("陳大文 Alice");
+    const book = seatingWorkbook(defaultFloor(), [seated], { r1c1s1: seated.id }, zh, "zh");
+    expect(text(book.rows[3][1])).toBe("陳大文 Alice");
+  });
+
   it("reverses the rows when the stage is at the back and switches to English", () => {
     const floor: FloorPlan = setStage(
       {

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointe
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { format, seatLabel, seatNumberLabel, type Copy } from "../i18n";
+import { SeatName } from "../seatName";
 import { displayRowIndexes, guestFieldLabel, guestMatches, isCenterSeat, neutralSeat, swatchForRow } from "../plan";
 import { parseSeatKey, seatKey, type Assignments, type FloorPlan, type Guest, type Lang, type RowTier } from "../types";
 
@@ -236,9 +237,7 @@ export function SeatingGrid({
                                 )}
                                 {guest ? (
                                   <>
-                                    <p className={cx("mt-1 text-lg font-semibold leading-snug", mode === "print" && "break-words")}>
-                                      {guest.name}
-                                    </p>
+                                    <SeatName name={guest.name} />
                                     {mode === "edit" && onUnseat && (
                                       <button
                                         type="button"
