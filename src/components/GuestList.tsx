@@ -1,7 +1,7 @@
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cx, fieldClass } from "../cx";
 import { format, priorityLabel, type Copy } from "../i18n";
-import { filterGuests, guestFieldLabel, nameMatches, type GuestPatch, type PriorityFilter } from "../plan";
+import { filterGuests, guestFieldLabel, nameMatches, placeListOrder, unseatedGuestCount, type GuestPatch, type PriorityFilter } from "../plan";
 import { PRIORITIES, type Assignments, type Guest, type Lang } from "../types";
 import { findSeatLabel } from "./SeatingGrid";
 
@@ -36,8 +36,10 @@ export function GuestList({
 }: GuestListProps) {
   const [filter, setFilter] = useState<PriorityFilter>("all");
   const [sortByPriority, setSortByPriority] = useState(false);
-  const visible = mode === "import" ? guests : filterGuests(guests, filter, sortByPriority);
+  const filtered = mode === "import" ? guests : filterGuests(guests, filter, sortByPriority);
+  const visible = mode === "place" ? placeListOrder(filtered, assignments) : filtered;
   const seated = Object.values(assignments).length;
+  const unseated = unseatedGuestCount(guests, assignments);
 
   return (
     <section data-testid="guest-list" aria-label={copy.name}>
@@ -45,6 +47,14 @@ export function GuestList({
         {format(copy.guestCount, { count: guests.length })}
         {" · "}
         {format(copy.seatedCount, { count: seated })}
+        {mode === "place" && (
+          <>
+            {" · "}
+            <span className="text-lg font-normal" data-testid="unseated-count">
+              {format(copy.unseatedCount, { count: unseated })}
+            </span>
+          </>
+        )}
       </p>
       {mode !== "import" && (
         <div className="mb-4 space-y-2">
@@ -81,7 +91,13 @@ export function GuestList({
       ) : visible.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line bg-card px-4 py-6 text-lg">{copy.noFilterMatch}</p>
       ) : (
-        <ul className="space-y-3">
+        <ul
+          data-testid={mode === "place" ? "place-guest-scroll" : undefined}
+          className={cx(
+            "space-y-3",
+            mode === "place" && "max-h-[calc(100dvh-22rem)] overflow-y-auto overscroll-contain pr-1",
+          )}
+        >
           {visible.map((guest) => {
             const seat = findSeatLabel(lang, assignments, guest.id);
             const placed = Boolean(seat);

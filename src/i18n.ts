@@ -50,6 +50,7 @@ const zh = {
   restore: "還原",
   guestCount: "{count} 位嘉賓",
   seatedCount: "已入座 {count}",
+  unseatedCount: "未入座 {count}",
   priorityLead: "優先次序由你自行標記，可以留空。沒有標記的嘉賓仍會留在名單，也可以入座。",
   priorityUnset: "不設定",
   priorities: {
@@ -168,6 +169,7 @@ const en = {
   restore: "Restore",
   guestCount: "{count} guests",
   seatedCount: "{count} seated",
+  unseatedCount: "{count} not seated",
   priorityLead: "You set priority by hand, or leave it blank. Guests with no priority stay on the list and can still be seated.",
   priorityUnset: "Not set",
   priorities: {

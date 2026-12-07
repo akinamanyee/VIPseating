@@ -10,6 +10,8 @@ import {
   columnCount,
   filterGuests,
   initialState,
+  placeListOrder,
+  unseatedGuestCount,
   legendEntries,
   nameMatches,
   placeGuest,
@@ -452,6 +454,34 @@ describe("column labels and search copy", () => {
     expect(zh.searchUnseated).toBe("尚未入座");
     expect(en.searchUnseated).toBe("Not seated");
     expect(appSource()).not.toMatch(/scrollIntoView/);
+  });
+});
+
+describe("place list order", () => {
+  it("keeps unseated guests in front and seated guests after them", () => {
+    const ada = blankGuest({ name: "Ada" });
+    const ben = blankGuest({ name: "Ben" });
+    const cho = blankGuest({ name: "Cho" });
+    const dee = blankGuest({ name: "Dee" });
+    const guests = [ada, ben, cho, dee];
+    const assignments = { r1c1s1: ben.id, r1c2s1: dee.id };
+    expect(placeListOrder(guests, assignments).map((guest) => guest.name)).toEqual(["Ada", "Cho", "Ben", "Dee"]);
+    expect(guests.map((guest) => guest.name)).toEqual(["Ada", "Ben", "Cho", "Dee"]);
+    expect(unseatedGuestCount(guests, assignments)).toBe(2);
+    expect(getCopy("zh").unseatedCount).toBe("未入座 {count}");
+    expect(getCopy("en").unseatedCount).toBe("{count} not seated");
+  });
+
+  it("runs after the priority filter and sort, and the count ignores that filter", () => {
+    const ada = { ...blankGuest({ name: "Ada" }), priority: "other" as const };
+    const ben = { ...blankGuest({ name: "Ben" }), priority: "officiating" as const };
+    const cho = { ...blankGuest({ name: "Cho" }), priority: "officiating" as const };
+    const guests = [ada, ben, cho];
+    const assignments = { r1c1s1: ben.id };
+    const sorted = filterGuests(guests, "all", true);
+    expect(placeListOrder(sorted, assignments).map((guest) => guest.name)).toEqual(["Cho", "Ada", "Ben"]);
+    expect(placeListOrder(filterGuests(guests, "other", false), assignments).map((guest) => guest.name)).toEqual(["Ada"]);
+    expect(unseatedGuestCount(guests, assignments)).toBe(2);
   });
 });
 

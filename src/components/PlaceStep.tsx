@@ -86,20 +86,22 @@ export function PlaceStep({
           />
           {trash.length > 0 && <TrashList trash={trash} copy={copy} onRestore={onRestore} />}
         </div>
-        <SeatingGrid
-          mode="edit"
-          floor={floor}
-          guestsById={guestsById}
-          assignments={assignments}
-          copy={copy}
-          lang={lang}
-          query={query}
-          overSeat={drag.overSeat}
-          draggingGuestId={drag.sessionGuestId}
-          onSeatPointerDown={drag.begin}
-          onUnseat={onUnseat}
-          ignoreClick={drag.ignoreClick}
-        />
+        <div className="sticky top-[4.25rem] z-10 min-w-0 self-start">
+          <SeatingGrid
+            mode="edit"
+            floor={floor}
+            guestsById={guestsById}
+            assignments={assignments}
+            copy={copy}
+            lang={lang}
+            query={query}
+            overSeat={drag.overSeat}
+            draggingGuestId={drag.sessionGuestId}
+            onSeatPointerDown={drag.begin}
+            onUnseat={onUnseat}
+            ignoreClick={drag.ignoreClick}
+          />
+        </div>
       </div>
       {dragging && (
         <div

@@ -312,6 +312,26 @@ export function filterGuests(
     .map((item) => item.guest);
 }
 
+/** Place list only: unseated guests keep their order, then seated guests keep theirs. */
+export function placeListOrder(guests: Guest[], assignments: Assignments): Guest[] {
+  const unseated: Guest[] = [];
+  const seated: Guest[] = [];
+  for (const guest of guests) {
+    if (seatOfGuest(assignments, guest.id)) seated.push(guest);
+    else unseated.push(guest);
+  }
+  return unseated.concat(seated);
+}
+
+/** Guests on the list with no seat. Ignores priority filters and the trash. */
+export function unseatedGuestCount(guests: Guest[], assignments: Assignments): number {
+  let count = 0;
+  for (const guest of guests) {
+    if (!seatOfGuest(assignments, guest.id)) count += 1;
+  }
+  return count;
+}
+
 export function nameMatches(name: string, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return false;
