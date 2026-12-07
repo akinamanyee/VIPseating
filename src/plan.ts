@@ -338,6 +338,11 @@ export function nameMatches(name: string, query: string): boolean {
   return name.toLowerCase().includes(needle);
 }
 
+/** Name or company contains the text. One guest matches at most once. Title and extras do not count. */
+export function guestMatches(guest: Pick<Guest, "name" | "company">, query: string): boolean {
+  return nameMatches(guest.name, query) || nameMatches(guest.company, query);
+}
+
 export interface LegendEntry {
   guest: Guest;
   seatId: string | null;

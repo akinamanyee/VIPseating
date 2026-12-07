@@ -12,6 +12,7 @@ import {
   initialState,
   placeListOrder,
   unseatedGuestCount,
+  guestMatches,
   legendEntries,
   nameMatches,
   placeGuest,
@@ -380,6 +381,31 @@ describe("seating rules", () => {
     expect(nameMatches("陳大文 Chan Tai Man", "陳大文")).toBe(true);
     expect(nameMatches("陳大文", "   ")).toBe(false);
   });
+
+  it("matches a guest on name or company, once", () => {
+    const siu = blankGuest({ name: "蕭志偉", title: "主席", company: "大會" });
+    const mok = blankGuest({ name: "莫志偉", title: "董事", company: "大會" });
+    const law = blankGuest({ name: "羅志昌", title: "顧問", company: "大會" });
+    const chan = blankGuest({ name: "陳大文", title: "Director", company: "禮賓處" });
+    const both = blankGuest({ name: "志偉", title: "主任", company: "志成公司" });
+    const blankCompany = blankGuest({ name: "Ada", title: "Director", company: "" });
+    const office = blankGuest({ name: "Mary Lee", title: "Director", company: "Protocol Office" });
+    const guests = [siu, mok, law, chan, both, blankCompany, office];
+
+    expect(guests.filter((guest) => guestMatches(guest, "志")).map((guest) => guest.name)).toEqual([
+      "蕭志偉",
+      "莫志偉",
+      "羅志昌",
+      "志偉",
+    ]);
+    expect(guests.filter((guest) => guestMatches(guest, "禮賓")).map((guest) => guest.id)).toEqual([chan.id]);
+    expect(guestMatches(office, "OFFICE")).toBe(true);
+    expect(guestMatches(office, "director")).toBe(false);
+    expect(guestMatches(blankCompany, "office")).toBe(false);
+    expect(guestMatches(office, "   ")).toBe(false);
+    expect(guestMatches(chan, "zzz")).toBe(false);
+    expect(guests.filter((guest) => guestMatches(guest, "志成"))).toEqual([both]);
+  });
 });
 
 describe("guest priority", () => {
@@ -449,8 +475,12 @@ describe("column labels and search copy", () => {
     const en = getCopy("en");
     expect(zh.columnLabel).toBe("第 {column} 欄");
     expect(en.columnLabel).toBe("Column {column}");
-    expect(zh.searchMiss).toBe("沒有。名單中沒有這個姓名。");
-    expect(en.searchMiss).toBe("No. That name is not on the list.");
+    expect(zh.search).toBe("搜尋姓名或機構");
+    expect(en.search).toBe("Search by name or company");
+    expect(zh.searchPlaceholder).toBe("輸入姓名或機構");
+    expect(en.searchPlaceholder).toBe("Name or company");
+    expect(zh.searchMiss).toBe("沒有。名單中沒有這個姓名或機構。");
+    expect(en.searchMiss).toBe("No. That name or company is not on the list.");
     expect(zh.searchUnseated).toBe("尚未入座");
     expect(en.searchUnseated).toBe("Not seated");
     expect(appSource()).not.toMatch(/scrollIntoView/);

@@ -1,6 +1,6 @@
 import { fieldClass } from "../cx";
 import { priorityLabel, type Copy } from "../i18n";
-import { nameMatches } from "../plan";
+import { guestMatches } from "../plan";
 import type { Assignments, Guest, Lang } from "../types";
 import { findSeatLabel } from "./SeatingGrid";
 
@@ -24,7 +24,7 @@ export function GuestSearch({
   showPriority = false,
 }: GuestSearchProps) {
   const needle = query.trim();
-  const matches = needle ? guests.filter((guest) => nameMatches(guest.name, needle)) : [];
+  const matches = needle ? guests.filter((guest) => guestMatches(guest, needle)) : [];
 
   return (
     <div>
@@ -49,12 +49,17 @@ export function GuestSearch({
             <ul className="max-h-60 space-y-2 overflow-y-auto">
               {matches.map((guest) => (
                 <li key={guest.id}>
-                  <article data-testid="search-hit" className="rounded-2xl border border-line bg-card px-4 py-3">
+                  <button
+                    type="button"
+                    data-testid="search-hit"
+                    className="w-full rounded-2xl border border-line bg-card px-4 py-3 text-left"
+                    onClick={() => scrollGuestCardIntoView(guest.id)}
+                  >
                     <p className="text-xl font-semibold leading-snug">{guest.name}</p>
                     <p className="text-lg">
                       {resultDetail(guest, copy, lang, assignments, showPriority)}
                     </p>
-                  </article>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -79,4 +84,38 @@ function resultDetail(
   const detail = `${title} · ${company} · ${place}`;
   if (!showPriority) return detail;
   return `${detail} · ${priorityLabel(copy, guest.priority)}`;
+}
+
+/** Bring the list card into view. A missing card (phone, or hidden by the priority filter) does nothing. */
+function scrollGuestCardIntoView(guestId: string): void {
+  const card = document.querySelector(
+    `[data-testid="guest-list"] [data-guest-id="${CSS.escape(guestId)}"]`,
+  );
+  if (!(card instanceof HTMLElement)) return;
+  const list = card.closest("[data-testid='place-guest-scroll']");
+  if (list instanceof HTMLElement) {
+    scrollInsideList(list, card);
+    return;
+  }
+  scrollIntoWindow(card);
+}
+
+function scrollInsideList(list: HTMLElement, card: HTMLElement): void {
+  const listRect = list.getBoundingClientRect();
+  const cardRect = card.getBoundingClientRect();
+  if (cardRect.top >= listRect.top && cardRect.bottom <= listRect.bottom) return;
+  if (cardRect.height >= listRect.height || cardRect.top < listRect.top) {
+    list.scrollTop += cardRect.top - listRect.top;
+    return;
+  }
+  list.scrollTop += cardRect.bottom - listRect.bottom;
+}
+
+function scrollIntoWindow(card: HTMLElement): void {
+  const rect = card.getBoundingClientRect();
+  const nav = document.querySelector("nav");
+  const topLimit = nav instanceof HTMLElement ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
+  if (rect.top >= topLimit && rect.bottom <= window.innerHeight) return;
+  const top = window.scrollY + rect.top - topLimit - 8;
+  window.scrollTo({ top: Math.max(0, top) });
 }

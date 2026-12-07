@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointe
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { format, seatLabel, seatNumberLabel, type Copy } from "../i18n";
-import { displayRowIndexes, guestFieldLabel, isCenterSeat, neutralSeat, swatchForRow } from "../plan";
+import { displayRowIndexes, guestFieldLabel, guestMatches, isCenterSeat, neutralSeat, swatchForRow } from "../plan";
 import { parseSeatKey, seatKey, type Assignments, type FloorPlan, type Guest, type Lang, type RowTier } from "../types";
 
 type GridMode = "edit" | "view" | "print";
@@ -30,9 +30,8 @@ interface SeatingGridProps {
 }
 
 function matchesQuery(guest: Guest | undefined, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle || !guest) return false;
-  return guest.name.toLowerCase().includes(needle);
+  if (!guest) return false;
+  return guestMatches(guest, query);
 }
 
 export function SeatingGrid({

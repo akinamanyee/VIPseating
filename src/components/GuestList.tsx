@@ -1,7 +1,7 @@
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cx, fieldClass } from "../cx";
 import { format, priorityLabel, type Copy } from "../i18n";
-import { filterGuests, guestFieldLabel, nameMatches, placeListOrder, unseatedGuestCount, type GuestPatch, type PriorityFilter } from "../plan";
+import { filterGuests, guestFieldLabel, guestMatches, placeListOrder, unseatedGuestCount, type GuestPatch, type PriorityFilter } from "../plan";
 import { PRIORITIES, type Assignments, type Guest, type Lang } from "../types";
 import { findSeatLabel } from "./SeatingGrid";
 
@@ -101,7 +101,7 @@ export function GuestList({
           {visible.map((guest) => {
             const seat = findSeatLabel(lang, assignments, guest.id);
             const placed = Boolean(seat);
-            const hit = nameMatches(guest.name, query);
+            const hit = guestMatches(guest, query);
             return (
               <li key={guest.id}>
                 <article
