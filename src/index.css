@@ -51,7 +51,7 @@ body {
 
 @media print {
   @page {
-    size: A4 landscape;
+    size: A3 landscape;
     margin: 10mm;
   }
 
@@ -73,6 +73,9 @@ body {
     padding: 0 !important;
   }
 
+  .print-sheet [data-row],
+  .print-sheet [data-testid="column-headers"],
+  .print-sheet .stage-bar,
   .print-seat,
   tr {
     break-inside: avoid;

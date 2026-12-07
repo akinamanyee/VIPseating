@@ -122,9 +122,7 @@ export function SeatingGrid({
         <div className={mode === "print" ? "w-full" : "w-max min-w-full"}>
           {floor.stage === "front" && <StageBar label={copy.stage} />}
           <div className={floor.stage === "front" ? "mt-4" : ""}>
-            {mode !== "print" && headerSeats && headerSeats.length > 0 && (
-              <ColumnHeaders seats={headerSeats} copy={copy} />
-            )}
+            {headerSeats && headerSeats.length > 0 && <ColumnHeaders seats={headerSeats} copy={copy} />}
             {order.map((rowIndex) => {
               const row = floor.rows[rowIndex];
               const rowNumber = rowIndex + 1;
@@ -179,10 +177,7 @@ export function SeatingGrid({
                             const columnNumber = columnIndex + 1;
                             const id = seatKey(rowNumber, columnNumber, seatNumber);
                             const guest = guestsById.get(assignments[id] ?? "");
-                            const label =
-                              mode === "print"
-                                ? seatLabel(lang, rowNumber, columnNumber, seatNumber)
-                                : seatNumberLabel(lang, seatNumber);
+                            const label = seatNumberLabel(lang, seatNumber);
                             const center = isCenterSeat(rowIndex, seatCount, seatNumber);
                             const hit = matchesQuery(guest, query);
                             const blocked = Boolean(overSeat === id && guest && draggingGuestId && guest.id !== draggingGuestId);
@@ -229,9 +224,11 @@ export function SeatingGrid({
                                   setPinnedTip((current) => (current?.seatId === id ? null : placeTip(id, guest, rect)));
                                 }}
                               >
-                                <p className={cx("leading-tight text-muted", mode === "view" ? "text-sm whitespace-nowrap" : "text-xs")}>
-                                  {label}
-                                </p>
+                                {mode !== "print" && (
+                                  <p className={cx("leading-tight text-muted", mode === "view" ? "text-sm whitespace-nowrap" : "text-xs")}>
+                                    {label}
+                                  </p>
+                                )}
                                 {center && (
                                   <p data-testid="center-seat" className="text-xs font-semibold text-accent">
                                     {copy.centerSeat}
@@ -239,14 +236,9 @@ export function SeatingGrid({
                                 )}
                                 {guest ? (
                                   <>
-                                    <p className="mt-1 text-lg font-semibold leading-snug">{guest.name}</p>
-                                    {mode === "print" && (
-                                      <p className="mt-1 text-xs leading-snug text-muted">
-                                        {guest.title || copy.none}
-                                        {" · "}
-                                        {guest.company || copy.none}
-                                      </p>
-                                    )}
+                                    <p className={cx("mt-1 text-lg font-semibold leading-snug", mode === "print" && "break-words")}>
+                                      {guest.name}
+                                    </p>
                                     {mode === "edit" && onUnseat && (
                                       <button
                                         type="button"
@@ -263,11 +255,11 @@ export function SeatingGrid({
                                       </button>
                                     )}
                                   </>
-                                ) : (
+                                ) : mode !== "print" ? (
                                   <p className="mt-1 text-sm text-muted">
                                     {draggingGuestId && overSeat === id ? copy.dropHere : copy.emptySeat}
                                   </p>
-                                )}
+                                ) : null}
                               </div>
                             );
                           })}
