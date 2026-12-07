@@ -6,6 +6,7 @@ import { ImportPanel } from "./components/ImportPanel";
 import { PlaceStep, ViewPlan } from "./components/PlaceStep";
 import { PrintSheet } from "./components/PrintSheet";
 import { cx, primaryButton, secondaryButton } from "./cx";
+import { downloadSeatingWorkbook } from "./exportSheet";
 import { getCopy, type Copy } from "./i18n";
 import { openPrecedencePage, PRECEDENCE_URL } from "./precedence";
 import {
@@ -194,9 +195,29 @@ export default function App() {
             {state.step === "export" && (
               <div className="space-y-4">
                 <p className="text-lg">{copy.exportLead}</p>
-                <button type="button" data-testid="print-button" className={primaryButton} onClick={() => window.print()}>
-                  {copy.print}
-                </button>
+                <div className="flex flex-wrap items-start gap-3">
+                  <button type="button" data-testid="print-button" className={primaryButton} onClick={() => window.print()}>
+                    {copy.print}
+                  </button>
+                  <div className="max-w-sm">
+                    <button type="button" data-testid="save-pdf" className={secondaryButton} onClick={() => window.print()}>
+                      {copy.savePdf}
+                    </button>
+                    <p className="mt-2 text-sm text-muted" data-testid="save-pdf-hint">
+                      {copy.savePdfHint}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="save-excel"
+                    className={secondaryButton}
+                    onClick={() => {
+                      void downloadSeatingWorkbook(state.floor, state.guests, state.assignments, copy, state.lang);
+                    }}
+                  >
+                    {copy.saveExcel}
+                  </button>
+                </div>
               </div>
             )}
             <StepNav copy={copy} step={state.step} onStep={(step) => update((current) => ({ ...current, step }))} />

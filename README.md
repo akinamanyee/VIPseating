@@ -30,7 +30,7 @@ npm run build
 2. **優先次序 Priority (optional).** Tag a guest as Officiating guest, LegCo, Government official, Co-organiser, or Other. Guests with no tag stay on the list and can still be seated. Sort and filter use only this tag.
 3. **場地 Floor plan.** Choose how many seating columns to use. Aisles separate the columns. The usual plan has 3. Set the rows and the seats in each column, and whether the stage is at the front or the back. Mark each row VVIP, VIP, or ordinary. VVIP and VIP use two different colours. The first row of each column marks the center seat. An even seat count marks both middle seats.
 4. **入座 Place.** Drag a guest onto a seat. One guest per seat. Drag the seat, or the card, to move them. **取消入座 / Remove** sends them back to the list. Search by Chinese or English name to highlight the seat. Hover a seat to see title and company.
-5. **匯出 Export.** Print from the browser on A3 landscape. The page is the same diagram as Place. An occupied seat shows only the guest name. Empty seats stay blank.
+5. **匯出 Export.** Print on A3 landscape, or save that same page as a PDF from the print dialog. Occupied seats show only the name. Download an Excel file of the same seats to edit the names; the app does not open that file again.
 
 A narrow window, including a phone, only shows the finished plan. Widen the browser on a desktop to edit.
 
