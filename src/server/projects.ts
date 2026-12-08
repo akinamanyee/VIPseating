@@ -2,6 +2,8 @@ import { initialState, sanitizeState } from "../plan";
 import { isShareCode, makeShareCode, normalizeShareCode } from "../shareCode";
 import type { EventKind, ProjectDetail, ProjectEvent, ProjectSummary } from "../projectTypes";
 import { transaction, type Query } from "./db";
+import { hashOwnerCode, makeOwnerCode, ownerCodeMatches } from "./ownerCode";
+import { allow, noteFailure, overLimit } from "./rateLimit";
 
 const PLAN_LIMIT = 1_000_000;
 const NAME_LIMIT = 80;
@@ -109,7 +111,7 @@ async function readDetail(query: Query, code: string, token: string): Promise<Pr
   };
 }
 
-export async function createProject(nameInput: unknown, planInput: unknown): Promise<StoreResult<{ code: string; project: ProjectDetail }>> {
+export async function createProject(nameInput: unknown, planInput: unknown): Promise<StoreResult<{ code: string; ownerCode: string; project: ProjectDetail }>> {
   const name = cleanText(nameInput, NAME_LIMIT);
   if (!name) return { ok: false, error: "name_required" };
   const packed = planJson(planInput ?? initialState());
@@ -118,14 +120,15 @@ export async function createProject(nameInput: unknown, planInput: unknown): Pro
     await housekeep(query);
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const code = makeShareCode();
+      const ownerCode = makeOwnerCode();
       const inserted = await query<{ code: string }>(
-        `insert into projects (code, name, plan) values ($1, $2, $3::jsonb) on conflict (code) do nothing returning code`,
-        [code, name, packed.json],
+        `insert into projects (code, name, plan, owner_hash) values ($1, $2, $3::jsonb, $4) on conflict (code) do nothing returning code`,
+        [code, name, packed.json, hashOwnerCode(ownerCode)],
       );
       if (!inserted[0]) continue;
       const project = await readDetail(query, code, "");
       if (!project) return { ok: false, error: "not_found" as const };
-      return { ok: true as const, data: { code, project } };
+      return { ok: true as const, data: { code, ownerCode, project } };
     }
     throw new Error("could not allocate a code");
   });
@@ -168,9 +171,10 @@ export async function listProjects(codes: string[]): Promise<ProjectSummary[]> {
   });
 }
 
-export async function getProject(rawCode: string, token: string): Promise<StoreResult<ProjectDetail>> {
+export async function getProject(rawCode: string, token: string, caller = ""): Promise<StoreResult<ProjectDetail>> {
   const code = codeOf(rawCode);
   if (!code) return { ok: false, error: "not_found" };
+  if (caller && !allow(`read:${caller}`, 30, 60_000)) return { ok: false, error: "not_found" };
   return transaction(async (query) => {
     await housekeep(query);
     const project = await readDetail(query, code, token);
@@ -285,7 +289,7 @@ export async function finishEditing(rawCode: string, token: string): Promise<Sto
   });
 }
 
-export async function takeOver(rawCode: string, nameInput: unknown): Promise<StoreResult<{ token: string; project: ProjectDetail }>> {
+export async function takeOver(rawCode: string, nameInput: unknown, ownerCode: unknown): Promise<StoreResult<{ token: string; project: ProjectDetail }>> {
   const code = codeOf(rawCode);
   const name = cleanText(nameInput, EDITOR_LIMIT);
   if (!code) return { ok: false, error: "not_found" };
@@ -293,6 +297,8 @@ export async function takeOver(rawCode: string, nameInput: unknown): Promise<Sto
   const token = makeShareCode() + makeShareCode();
   return transaction(async (query) => {
     await housekeep(query);
+    const allowed = await requireOwner(query, code, ownerCode);
+    if (!allowed.ok) return allowed;
     const previous = await query<{ lock_name: string | null; lock_token: string | null }>(
       `select lock_name, lock_token from projects where code = $1`,
       [code],
@@ -313,11 +319,10 @@ export async function takeOver(rawCode: string, nameInput: unknown): Promise<Sto
 export async function rotateCode(rawCode: string, confirm: unknown, token: string): Promise<StoreResult<{ code: string; project: ProjectDetail }>> {
   const code = codeOf(rawCode);
   if (!code) return { ok: false, error: "not_found" };
-  if (codeOf(typeof confirm === "string" ? confirm : "") !== code) return { ok: false, error: "bad_code" };
   return transaction(async (query) => {
     await housekeep(query);
-    const existing = await query<{ code: string }>(`select code from projects where code = $1`, [code]);
-    if (!existing[0]) return { ok: false, error: "not_found" };
+    const allowed = await requireOwner(query, code, confirm);
+    if (!allowed.ok) return allowed;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const next = makeShareCode();
       const updated = await query<{ code: string }>(
@@ -336,9 +341,10 @@ export async function rotateCode(rawCode: string, confirm: unknown, token: strin
 export async function deleteProject(rawCode: string, confirm: unknown): Promise<StoreResult<{ deleted: true }>> {
   const code = codeOf(rawCode);
   if (!code) return { ok: false, error: "not_found" };
-  if (codeOf(typeof confirm === "string" ? confirm : "") !== code) return { ok: false, error: "bad_code" };
   return transaction(async (query) => {
     await housekeep(query);
+    const allowed = await requireOwner(query, code, confirm);
+    if (!allowed.ok) return allowed;
     const removed = await query<{ code: string }>(`delete from projects where code = $1 returning code`, [code]);
     if (!removed[0]) return { ok: false, error: "not_found" };
     return { ok: true, data: { deleted: true as const } };
@@ -349,10 +355,11 @@ export async function markCompleted(rawCode: string, confirm: unknown, nameInput
   const code = codeOf(rawCode);
   const name = cleanText(nameInput, EDITOR_LIMIT);
   if (!code) return { ok: false, error: "not_found" };
-  if (codeOf(typeof confirm === "string" ? confirm : "") !== code) return { ok: false, error: "bad_code" };
   if (!name) return { ok: false, error: "name_required" };
   return transaction(async (query) => {
     await housekeep(query);
+    const allowed = await requireOwner(query, code, confirm);
+    if (!allowed.ok) return allowed;
     const marked = await query<{ code: string }>(
       `update projects
        set completed_at = now(), completed_by = $2, purge_at = now() + interval '5 days'
@@ -371,10 +378,11 @@ export async function undoCompleted(rawCode: string, confirm: unknown, nameInput
   const code = codeOf(rawCode);
   const name = cleanText(nameInput, EDITOR_LIMIT);
   if (!code) return { ok: false, error: "not_found" };
-  if (codeOf(typeof confirm === "string" ? confirm : "") !== code) return { ok: false, error: "bad_code" };
   if (!name) return { ok: false, error: "name_required" };
   return transaction(async (query) => {
     await housekeep(query);
+    const allowed = await requireOwner(query, code, confirm);
+    if (!allowed.ok) return allowed;
     const cleared = await query<{ code: string }>(
       `update projects
        set completed_at = null, completed_by = null, purge_at = null
@@ -387,6 +395,18 @@ export async function undoCompleted(rawCode: string, confirm: unknown, nameInput
     if (!project) return { ok: false, error: "not_found" };
     return { ok: true, data: project };
   });
+}
+
+async function requireOwner(query: Query, code: string, confirm: unknown): Promise<{ ok: true } | StoreFailure> {
+  const windowMs = 15 * 60_000;
+  if (overLimit(`owner:${code}`, 8, windowMs)) return { ok: false, error: "bad_code" };
+  const rows = await query<{ owner_hash: string | null }>(`select owner_hash from projects where code = $1`, [code]);
+  if (!rows[0]) return { ok: false, error: "not_found" };
+  if (!ownerCodeMatches(confirm, rows[0].owner_hash)) {
+    noteFailure(`owner:${code}`, windowMs);
+    return { ok: false, error: "bad_code" };
+  }
+  return { ok: true };
 }
 
 async function addEvent(query: Query, code: string, kind: EventKind, name: string): Promise<void> {

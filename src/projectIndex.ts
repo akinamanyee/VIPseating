@@ -4,6 +4,7 @@ const INDEX_KEY = "vip-seating-projects.v1";
 const OFFER_KEY = "vip-seating-local-dismissed";
 const LANG_KEY = "vip-seating-lang";
 const NAME_KEY = "vip-seating-editor-name";
+const OWNER_KEY = "vip-seating-owner-codes.v1";
 
 function tokenKey(code: string): string {
   return `vip-seating-lock.${code}`;
@@ -30,10 +31,44 @@ export function rememberProject(code: string): void {
   localStorage.setItem(INDEX_KEY, JSON.stringify(codes));
 }
 
+function readOwnerMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(OWNER_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export function rememberOwnerCode(code: string, ownerCode: string): void {
+  const next = normalizeShareCode(code);
+  if (!isShareCode(next) || !ownerCode) return;
+  const map = readOwnerMap();
+  map[next] = ownerCode;
+  localStorage.setItem(OWNER_KEY, JSON.stringify(map));
+}
+
+export function readOwnerCode(code: string): string {
+  return readOwnerMap()[normalizeShareCode(code)] ?? "";
+}
+
+export function moveOwnerCode(from: string, to: string): void {
+  const map = readOwnerMap();
+  const owner = map[normalizeShareCode(from)];
+  delete map[normalizeShareCode(from)];
+  if (owner) map[normalizeShareCode(to)] = owner;
+  localStorage.setItem(OWNER_KEY, JSON.stringify(map));
+}
+
 export function forgetProject(code: string): void {
   const next = normalizeShareCode(code);
   localStorage.setItem(INDEX_KEY, JSON.stringify(readProjectCodes().filter((item) => item !== next)));
   sessionStorage.removeItem(tokenKey(next));
+  const map = readOwnerMap();
+  delete map[next];
+  localStorage.setItem(OWNER_KEY, JSON.stringify(map));
 }
 
 export function readLockToken(code: string): string {

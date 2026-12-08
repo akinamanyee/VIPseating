@@ -1,10 +1,12 @@
 import { createProject, listProjects } from "../../../server/projects";
+import { allow, clientKey } from "../../../server/rateLimit";
 import { fail, fromBody, json, unavailable } from "./respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  if (!allow(`list:${clientKey(request)}`, 30, 60_000)) return json({ error: "not_found" }, 429);
   const codes = new URL(request.url).searchParams.get("codes") ?? "";
   try {
     const projects = await listProjects(codes.split(",").map((code) => code.trim()).filter(Boolean));

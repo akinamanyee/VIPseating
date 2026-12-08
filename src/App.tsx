@@ -20,9 +20,12 @@ import {
   forgetProject,
   localOfferDismissed,
   moveLockToken,
+  moveOwnerCode,
   readLang,
   readLockToken,
+  readOwnerCode,
   readProjectCodes,
+  rememberOwnerCode,
   rememberProject,
   writeEditorName,
   writeLang,
@@ -252,6 +255,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
               return;
             }
             rememberProject(result.data.code);
+            rememberOwnerCode(result.data.code, result.data.ownerCode);
             router.push(`/join/${result.data.code}`);
           }}
           onOpenCode={(raw) => {
@@ -276,6 +280,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
             localStorage.removeItem(STORAGE_KEY);
             setShowLocal(false);
             rememberProject(result.data.code);
+            rememberOwnerCode(result.data.code, result.data.ownerCode);
             router.push(`/join/${result.data.code}`);
           }}
           onDismissLocal={() => {
@@ -328,6 +333,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
       completedBy={completedBy}
       completedAt={completedAt}
       purgeAt={purgeAt}
+      ownerCode={readOwnerCode(code)}
       saveStatus={saveStatus}
       onName={(name) => {
         setProjectName(name);
@@ -351,9 +357,9 @@ export default function App({ joinCode }: { joinCode?: string }) {
         setMine(false);
         return "";
       }}
-      onTakeOver={async (name) => {
+      onTakeOver={async (name, owner) => {
         if (!name.trim()) return copy.editorNameRequired;
-        const result = await postProject<{ token: string; project: ProjectDetail }>(code, "", { action: "takeover", name });
+        const result = await postProject<{ token: string; project: ProjectDetail }>(code, "", { action: "takeover", name, owner });
         if (!result.ok || !result.data?.project || !result.data.token) return explain(result.error, result.holder);
         writeLockToken(code, result.data.token);
         writeEditorName(name.trim());
@@ -365,6 +371,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
         const result = await postProject<{ code: string; project: ProjectDetail }>(code, token, { action: "rotate", confirm });
         if (!result.ok || !result.data?.code) return explain(result.error, result.holder);
         moveLockToken(code, result.data.code, token);
+        moveOwnerCode(code, result.data.code);
         forgetProject(code);
         rememberProject(result.data.code);
         router.replace(`/join/${result.data.code}`);

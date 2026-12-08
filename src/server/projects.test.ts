@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { transaction } from "./db";
 import {
   createProject,
+  deleteProject,
   finishEditing,
   getProject,
   markCompleted,
   saveProject,
   startEditing,
+  takeOver,
   undoCompleted,
 } from "./projects";
 
@@ -57,25 +59,44 @@ describe("shared projects", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const code = created.data.code;
+    const ownerCode = created.data.ownerCode;
 
-    const marked = await markCompleted(code, code, "老闆");
+    const rejected = await markCompleted(code, code, "老闆");
+    expect(rejected.ok).toBe(false);
+
+    const marked = await markCompleted(code, ownerCode, "老闆");
     expect(marked.ok).toBe(true);
     if (!marked.ok) return;
     expect(marked.data.purgeAt).not.toBeNull();
     expect(marked.data.completedAt).not.toBeNull();
     expect(marked.data.events.some((event) => event.kind === "completed" && event.name === "老闆")).toBe(true);
 
-    const undone = await undoCompleted(code, code, "老闆");
+    const undone = await undoCompleted(code, ownerCode, "老闆");
     expect(undone.ok).toBe(true);
     if (!undone.ok) return;
     expect(undone.data.purgeAt).toBeNull();
     expect(undone.data.completedAt).toBeNull();
 
-    await markCompleted(code, code, "老闆");
+    await markCompleted(code, ownerCode, "老闆");
     await transaction(async (query) => {
       await query(`update projects set purge_at = now() - interval '1 minute' where code = $1`, [code]);
     });
     const gone = await getProject(code, "");
     expect(gone.ok).toBe(false);
+  }, 30000);
+
+  it("refuses takeover and delete without the owner code", async () => {
+    const created = await createProject("鎖", undefined);
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const code = created.data.code;
+    const started = await startEditing(code, "陳主任", "");
+    expect(started.ok).toBe(true);
+    const hijack = await takeOver(code, "外人", code);
+    expect(hijack.ok).toBe(false);
+    const removed = await deleteProject(code, code);
+    expect(removed.ok).toBe(false);
+    const taken = await takeOver(code, "老闆", created.data.ownerCode);
+    expect(taken.ok).toBe(true);
   }, 30000);
 });

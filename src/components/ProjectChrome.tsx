@@ -18,12 +18,13 @@ interface ProjectChromeProps {
   completedBy: string | null;
   completedAt: string | null;
   purgeAt: string | null;
+  ownerCode: string;
   saveStatus: "idle" | "saving" | "saved" | "failed" | "lost";
   onName: (name: string) => void;
   onSave: () => void;
   onStart: (name: string) => Promise<string>;
   onFinish: () => Promise<string>;
-  onTakeOver: (name: string) => Promise<string>;
+  onTakeOver: (name: string, ownerCode: string) => Promise<string>;
   onRotate: (confirm: string) => Promise<string>;
   onDelete: (confirm: string) => Promise<string>;
   onComplete: (name: string, confirm: string) => Promise<string>;
@@ -32,7 +33,8 @@ interface ProjectChromeProps {
 }
 
 export function ProjectChrome(props: ProjectChromeProps) {
-  const { copy, lang, code, mine, narrow, lockName, purgeAt, completedAt, completedBy, saveStatus, events } = props;
+  const { copy, lang, code, mine, narrow, lockName, purgeAt, completedAt, completedBy, ownerCode, saveStatus, events } = props;
+  const [takeoverCode, setTakeoverCode] = useState("");
   const [origin, setOrigin] = useState("");
   const [editorName, setEditorName] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -89,14 +91,25 @@ export function ProjectChrome(props: ProjectChromeProps) {
             />
           )}
           {!narrow && !mine && Boolean(lockName) && (
-            <NameAction
-              copy={copy}
-              testId="take-over"
-              label={copy.takeOver}
-              name={editorName}
-              onName={setEditorName}
-              onSubmit={async () => setNote(await props.onTakeOver(editorName))}
-            />
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void props.onTakeOver(editorName, takeoverCode || ownerCode).then(setNote);
+              }}
+            >
+              <label className="text-sm text-muted">
+                {copy.editorName}
+                <input data-testid="editor-name" className={fieldClass} value={editorName} onChange={(event) => setEditorName(event.target.value)} />
+              </label>
+              <label className="text-sm text-muted">
+                {copy.ownerCodeLabel}
+                <input data-testid="takeover-owner" className={fieldClass} value={takeoverCode || ownerCode} onChange={(event) => setTakeoverCode(event.target.value)} autoCapitalize="characters" />
+              </label>
+              <button type="submit" data-testid="take-over" className={primaryButton}>
+                {copy.takeOver}
+              </button>
+            </form>
           )}
           {mine && (
             <button type="button" data-testid="finish-editing" className={primaryButton} onClick={() => void props.onFinish().then(setNote)}>
@@ -117,9 +130,18 @@ export function ProjectChrome(props: ProjectChromeProps) {
             {link}
           </p>
           <p className="mt-3 text-sm text-muted">{copy.codeLabel}</p>
-          <p className="font-mono text-2xl tracking-widest" data-testid="share-code">
+          <p className="break-all font-mono text-base" data-testid="share-code">
             {code}
           </p>
+          {ownerCode && (
+            <>
+              <p className="mt-3 text-sm text-muted">{copy.ownerCodeLabel}</p>
+              <p className="break-all font-mono text-base" data-testid="owner-code">
+                {ownerCode}
+              </p>
+              <p className="mt-1 text-sm text-muted">{copy.ownerCodeHint}</p>
+            </>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={secondaryButton} onClick={() => void copyText(link, copy, setNote)}>
               {copy.copyLink}

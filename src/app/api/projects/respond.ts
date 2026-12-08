@@ -35,5 +35,5 @@ export async function fromBody(request: Request): Promise<Record<string, unknown
 
 export function lockToken(request: Request): string {
   const token = request.headers.get("x-lock-token") ?? "";
-  return token.length > 80 ? "" : token;
+  return token.length > 120 ? "" : token;
 }

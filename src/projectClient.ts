@@ -33,7 +33,7 @@ async function call<T>(path: string, init?: RequestInit, token = ""): Promise<Pr
 }
 
 export function createProject(name: string, plan?: unknown) {
-  return call<{ code: string; project: ProjectDetail }>("/api/projects", {
+  return call<{ code: string; ownerCode: string; project: ProjectDetail }>("/api/projects", {
     method: "POST",
     body: JSON.stringify({ name, plan }),
   });

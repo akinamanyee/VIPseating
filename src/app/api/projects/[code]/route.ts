@@ -10,6 +10,7 @@ import {
   undoCompleted,
 } from "../../../../server/projects";
 import { fail, fromBody, json, lockToken, unavailable } from "../respond";
+import { clientKey } from "../../../../server/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ type Context = { params: Promise<{ code: string }> };
 export async function GET(request: Request, context: Context) {
   const { code } = await context.params;
   try {
-    const result = await getProject(code, lockToken(request));
+    const result = await getProject(code, lockToken(request), clientKey(request));
     if (!result.ok) return fail(result);
     return json(result.data);
   } catch (error) {
@@ -50,7 +51,7 @@ export async function POST(request: Request, context: Context) {
       return json(result.data);
     }
     if (action === "takeover") {
-      const result = await takeOver(code, body.name);
+      const result = await takeOver(code, body.name, body.owner);
       if (!result.ok) return fail(result);
       return json(result.data);
     }
