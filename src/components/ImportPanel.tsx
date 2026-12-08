@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fieldClass, primaryButton, secondaryButton } from "../cx";
 import { format, type Copy } from "../i18n";
+import { downloadGuestTemplate } from "../guestTemplate";
 import { guestsFromPaste, guestsFromXlsx, type ImportResult } from "../importGuests";
 import type { GuestPatch } from "../plan";
 import { blankGuest, type Assignments, type Guest, type Lang } from "../types";
@@ -87,6 +88,12 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
         <section className="rounded-2xl border border-line bg-card p-4">
           <h2 className="text-base font-medium">{copy.fileAction}</h2>
           <p className="mt-1 text-sm text-muted">{copy.fileHint}</p>
+          <button type="button" data-testid="blank-guest-list" className={`${secondaryButton} mt-3`} onClick={() => void downloadGuestTemplate(copy, lang)}>
+            {copy.templateButton}
+          </button>
+          <p className="mt-2 text-sm text-muted" data-testid="template-hint">
+            {copy.templateHint}
+          </p>
           <label className={`${secondaryButton} mt-3 cursor-pointer`}>
             {copy.fileAction}
             <input

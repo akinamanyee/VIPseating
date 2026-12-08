@@ -7,12 +7,17 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
+    "dev": "next dev --port 5173",
+    "build": "next build && node scripts/migrate.mjs",
+    "start": "next start --port 5173",
     "test": "vitest run"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "next": "^15.5.29",
+    "pg": "^8.23.1",
+    "postcss": "^8.5.34",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "read-excel-file": "^5.8.8",
@@ -20,6 +25,8 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.17",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",

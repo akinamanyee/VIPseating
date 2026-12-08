@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 const QUERY = "(max-width: 899px)";
 
 export function useViewOnly(): boolean {
-  const [viewOnly, setViewOnly] = useState(() => window.matchMedia(QUERY).matches);
+  const [viewOnly, setViewOnly] = useState(false);
 
   useEffect(() => {
     const media = window.matchMedia(QUERY);

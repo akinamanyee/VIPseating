@@ -1,3 +1,6 @@
+"use client";
+
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FloorEditor } from "./components/FloorEditor";
 import { GuestList } from "./components/GuestList";
@@ -5,43 +8,185 @@ import { GuestSearch } from "./components/GuestSearch";
 import { ImportPanel } from "./components/ImportPanel";
 import { PlaceStep, ViewPlan } from "./components/PlaceStep";
 import { PrintSheet } from "./components/PrintSheet";
+import { ProjectChrome } from "./components/ProjectChrome";
+import { ProjectHome } from "./components/ProjectHome";
 import { cx, primaryButton, secondaryButton } from "./cx";
 import { downloadSeatingWorkbook } from "./exportSheet";
-import { getCopy, type Copy } from "./i18n";
+import { format, getCopy, type Copy } from "./i18n";
 import { openPrecedencePage, PRECEDENCE_URL } from "./precedence";
+import { createProject, getProject, listProjects, postProject } from "./projectClient";
 import {
+  dismissLocalOffer,
+  forgetProject,
+  localOfferDismissed,
+  moveLockToken,
+  readLang,
+  readLockToken,
+  readProjectCodes,
+  rememberProject,
+  writeEditorName,
+  writeLang,
+  writeLockToken,
+} from "./projectIndex";
+import type { ProjectDetail, ProjectError, ProjectSummary } from "./projectTypes";
+import {
+  initialState,
   loadState,
   patchGuest,
   placeGuest,
   restoreGuest,
-  saveState,
+  sanitizeState,
   trashGuest,
   unseatGuest,
   withPlan,
   type GuestPatch,
 } from "./plan";
-import { STEPS, type Assignments, type Guest, type Lang, type PlannerState, type StepId } from "./types";
+import { isShareCode, normalizeShareCode } from "./shareCode";
+import { STEPS, STORAGE_KEY, type Assignments, type Guest, type Lang, type PlannerState, type StepId } from "./types";
 import { useViewOnly } from "./useViewOnly";
 
-export default function App() {
-  const [state, setState] = useState<PlannerState>(() => loadState());
+export default function App({ joinCode }: { joinCode?: string }) {
+  const router = useRouter();
+  const [lang, setLang] = useState<Lang>("zh");
+  const [state, setState] = useState<PlannerState>(() => initialState());
   const stateRef = useRef(state);
   stateRef.current = state;
   const [precedenceBlocked, setPrecedenceBlocked] = useState(false);
+  const [summaries, setSummaries] = useState<ProjectSummary[]>([]);
+  const [homeMessage, setHomeMessage] = useState("");
+  const [showLocal, setShowLocal] = useState(false);
+  const [ready, setReady] = useState(!joinCode);
+  const [loadError, setLoadError] = useState<"" | "wrong" | "store">("");
+  const [projectName, setProjectName] = useState("");
+  const [code, setCode] = useState("");
+  const [mine, setMine] = useState(false);
+  const [lockName, setLockName] = useState<string | null>(null);
+  const [events, setEvents] = useState<ProjectDetail["events"]>([]);
+  const [completedAt, setCompletedAt] = useState<string | null>(null);
+  const [completedBy, setCompletedBy] = useState<string | null>(null);
+  const [purgeAt, setPurgeAt] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "failed" | "lost">("idle");
   const viewOnly = useViewOnly();
-  const copy = getCopy(state.lang);
+  const copy = getCopy(joinCode ? state.lang : lang);
+  const canEdit = Boolean(joinCode) && mine && !viewOnly;
+  const canEditRef = useRef(canEdit);
+  canEditRef.current = canEdit;
+  const nameRef = useRef(projectName);
+  nameRef.current = projectName;
+  const codeRef = useRef(code);
+  codeRef.current = code;
+  const dirty = useRef(false);
+  const saveTimer = useRef<number | null>(null);
+
+  const applyDetail = (detail: ProjectDetail, replacePlan: boolean) => {
+    setCode(detail.code);
+    setProjectName(detail.name);
+    setMine(Boolean(detail.lock?.mine));
+    setLockName(detail.lock?.name ?? null);
+    setEvents(detail.events);
+    setCompletedAt(detail.completedAt);
+    setCompletedBy(detail.completedBy);
+    setPurgeAt(detail.purgeAt);
+    if (replacePlan) {
+      const plan = sanitizeState(detail.plan);
+      setState(plan);
+      setLang(plan.lang);
+      writeLang(plan.lang);
+    }
+  };
+
+  const persist = async () => {
+    const current = codeRef.current;
+    if (!current || !canEditRef.current) return;
+    setSaveStatus("saving");
+    const result = await postProject<ProjectDetail>(current, readLockToken(current), {
+      action: "save",
+      name: nameRef.current,
+      plan: stateRef.current,
+    });
+    if (!result.ok || !result.data) {
+      if (result.error === "locked" || result.error === "not_found") {
+        writeLockToken(current, "");
+        setMine(false);
+        setSaveStatus("lost");
+      } else {
+        setSaveStatus("failed");
+      }
+      return;
+    }
+    dirty.current = false;
+    setSaveStatus("saved");
+    applyDetail(result.data, false);
+  };
+
+  const scheduleSave = () => {
+    if (!canEditRef.current) return;
+    dirty.current = true;
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      void persist();
+    }, 800);
+  };
 
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    setLang(readLang());
+    setShowLocal(hasStoredPlan() && !localOfferDismissed());
+    if (!joinCode) void refreshList(setSummaries, setHomeMessage, getCopy(readLang()));
+  }, [joinCode]);
+
+  useEffect(() => {
+    if (!joinCode) return;
+    let cancel = false;
+    setReady(false);
+    setLoadError("");
+    void (async () => {
+      const result = await getProject(joinCode, readLockToken(joinCode));
+      if (cancel) return;
+      if (!result.ok || !result.data) {
+        setLoadError(result.error === "unavailable" ? "store" : "wrong");
+        setReady(true);
+        return;
+      }
+      rememberProject(result.data.code);
+      applyDetail(result.data, true);
+      setReady(true);
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [joinCode]);
+
+  useEffect(() => {
+    if (!joinCode || !ready || !code) return;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        const current = codeRef.current;
+        if (!current || dirty.current) return;
+        const result = await getProject(current, readLockToken(current));
+        if (!result.ok || !result.data) return;
+        const stillMine = Boolean(result.data.lock?.mine);
+        if (canEditRef.current && !stillMine) {
+          writeLockToken(current, "");
+          setSaveStatus("lost");
+          applyDetail(result.data, true);
+          return;
+        }
+        if (!canEditRef.current) applyDetail(result.data, true);
+        else applyDetail(result.data, false);
+      })();
+    }, 12000);
+    return () => window.clearInterval(timer);
+  }, [joinCode, ready, code]);
 
   useEffect(() => {
     document.title = copy.title;
-    document.documentElement.lang = state.lang === "zh" ? "zh-Hant" : "en";
-  }, [copy.title, state.lang]);
+    document.documentElement.lang = (joinCode ? state.lang : lang) === "zh" ? "zh-Hant" : "en";
+  }, [copy.title, joinCode, lang, state.lang]);
 
   const update = (recipe: (current: PlannerState) => PlannerState) => {
+    if (!canEditRef.current) return;
     setState((current) => recipe(current));
+    scheduleSave();
   };
 
   const addGuests = (incoming: Guest[]) => {
@@ -57,6 +202,7 @@ export default function App() {
   };
 
   const place = (guestId: string, seatId: string): "ok" | "occupied" | "missing" => {
+    if (!canEditRef.current) return "missing";
     const result = placeGuest(stateRef.current, guestId, seatId);
     if (!result.ok) return result.reason;
     setState((current) => {
@@ -64,8 +210,191 @@ export default function App() {
       if (!next.ok) return current;
       return { ...current, assignments: next.assignments };
     });
+    scheduleSave();
     return "ok";
   };
+
+  const setLanguage = (next: Lang) => {
+    writeLang(next);
+    setLang(next);
+    setState((current) => ({ ...current, lang: next }));
+    if (canEditRef.current) scheduleSave();
+  };
+
+  const explain = (error: ProjectError | "", holder = "") => {
+    if (error === "name_required") return copy.editorNameRequired;
+    if (error === "bad_code") return copy.codeMismatch;
+    if (error === "not_found") return copy.wrongCode;
+    if (error === "unavailable") return copy.storeUnavailable;
+    if (error === "locked") return holder ? format(copy.someoneEditing, { name: holder }) : copy.lockLost;
+    return copy.saveFailed;
+  };
+
+  if (!joinCode) {
+    return (
+      <div className="min-h-screen">
+        <Header copy={copy} />
+        <ProjectHome
+          copy={copy}
+          lang={lang}
+          summaries={summaries}
+          message={homeMessage}
+          showLocal={showLocal}
+          onLang={setLanguage}
+          onCreate={async (name) => {
+            if (!name.trim()) {
+              setHomeMessage(copy.projectNameRequired);
+              return;
+            }
+            const result = await createProject(name.trim(), { ...initialState(), lang });
+            if (!result.ok || !result.data) {
+              setHomeMessage(explain(result.error));
+              return;
+            }
+            rememberProject(result.data.code);
+            router.push(`/join/${result.data.code}`);
+          }}
+          onOpenCode={(raw) => {
+            const next = normalizeShareCode(raw);
+            if (!isShareCode(next)) {
+              setHomeMessage(copy.wrongCode);
+              return;
+            }
+            router.push(`/join/${next}`);
+          }}
+          onOpen={(next) => router.push(`/join/${next}`)}
+          onSaveLocal={async (name) => {
+            if (!name.trim()) {
+              setHomeMessage(copy.projectNameRequired);
+              return;
+            }
+            const result = await createProject(name.trim(), loadState());
+            if (!result.ok || !result.data) {
+              setHomeMessage(explain(result.error));
+              return;
+            }
+            localStorage.removeItem(STORAGE_KEY);
+            setShowLocal(false);
+            rememberProject(result.data.code);
+            router.push(`/join/${result.data.code}`);
+          }}
+          onDismissLocal={() => {
+            dismissLocalOffer();
+            setShowLocal(false);
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (!ready) {
+    return (
+      <div className="min-h-screen">
+        <Header copy={copy} />
+        <p className="mx-auto max-w-3xl px-5 py-8 text-lg" data-testid="project-loading">
+          {copy.projectLoading}
+        </p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen">
+        <Header copy={copy} />
+        <main className="mx-auto max-w-3xl px-5 py-8">
+          <p className="text-lg text-warn" data-testid="wrong-code">
+            {loadError === "store" ? copy.storeUnavailable : copy.wrongCode}
+          </p>
+          <a href="/" className={`${secondaryButton} mt-4 inline-flex`}>
+            {copy.backToProjects}
+          </a>
+        </main>
+      </div>
+    );
+  }
+
+  const chrome = (
+    <ProjectChrome
+      copy={copy}
+      lang={state.lang}
+      code={code}
+      name={projectName}
+      canEdit={canEdit}
+      narrow={viewOnly}
+      lockName={lockName}
+      mine={mine}
+      events={events}
+      completedBy={completedBy}
+      completedAt={completedAt}
+      purgeAt={purgeAt}
+      saveStatus={saveStatus}
+      onName={(name) => {
+        setProjectName(name);
+        scheduleSave();
+      }}
+      onSave={() => void persist()}
+      onStart={async (name) => {
+        if (!name.trim()) return copy.editorNameRequired;
+        const result = await postProject<{ token: string; project: ProjectDetail }>(code, readLockToken(code), { action: "lock", name });
+        if (!result.ok || !result.data?.project || !result.data.token) return explain(result.error, result.holder);
+        writeLockToken(code, result.data.token);
+        writeEditorName(name.trim());
+        applyDetail(result.data.project, true);
+        return "";
+      }}
+      onFinish={async () => {
+        const result = await postProject<ProjectDetail>(code, readLockToken(code), { action: "finish" });
+        if (!result.ok || !result.data) return explain(result.error, result.holder);
+        writeLockToken(code, "");
+        applyDetail(result.data, false);
+        setMine(false);
+        return "";
+      }}
+      onTakeOver={async (name) => {
+        if (!name.trim()) return copy.editorNameRequired;
+        const result = await postProject<{ token: string; project: ProjectDetail }>(code, "", { action: "takeover", name });
+        if (!result.ok || !result.data?.project || !result.data.token) return explain(result.error, result.holder);
+        writeLockToken(code, result.data.token);
+        writeEditorName(name.trim());
+        applyDetail(result.data.project, true);
+        return "";
+      }}
+      onRotate={async (confirm) => {
+        const token = readLockToken(code);
+        const result = await postProject<{ code: string; project: ProjectDetail }>(code, token, { action: "rotate", confirm });
+        if (!result.ok || !result.data?.code) return explain(result.error, result.holder);
+        moveLockToken(code, result.data.code, token);
+        forgetProject(code);
+        rememberProject(result.data.code);
+        router.replace(`/join/${result.data.code}`);
+        return "";
+      }}
+      onDelete={async (confirm) => {
+        const result = await postProject<{ deleted: boolean }>(code, "", { action: "delete", confirm });
+        if (!result.ok) return explain(result.error, result.holder);
+        forgetProject(code);
+        router.push("/");
+        return "";
+      }}
+      onComplete={async (name, confirm) => {
+        const result = await postProject<ProjectDetail>(code, "", { action: "complete", name, confirm });
+        if (!result.ok || !result.data) return explain(result.error, result.holder);
+        applyDetail(result.data, false);
+        return "";
+      }}
+      onUndo={async (name, confirm) => {
+        const result = await postProject<ProjectDetail>(code, readLockToken(code), { action: "undo", name, confirm });
+        if (!result.ok || !result.data) return explain(result.error, result.holder);
+        applyDetail(result.data, false);
+        return "";
+      }}
+      onBack={() => {
+        if (dirty.current && canEditRef.current) void persist();
+        router.push("/");
+      }}
+    />
+  );
 
   return (
     <div className="min-h-screen">
@@ -78,10 +407,10 @@ export default function App() {
           </div>
           <div className="flex flex-wrap items-start gap-3">
             <div role="group" aria-label={copy.language} className="inline-flex rounded-full border border-line bg-paper p-1">
-              <LangButton pressed={state.lang === "zh"} onClick={() => update((current) => ({ ...current, lang: "zh" }))}>
+              <LangButton pressed={state.lang === "zh"} onClick={() => setLanguage("zh")}>
                 {copy.langZh}
               </LangButton>
-              <LangButton pressed={state.lang === "en"} testId="lang-en" onClick={() => update((current) => ({ ...current, lang: "en" }))}>
+              <LangButton pressed={state.lang === "en"} testId="lang-en" onClick={() => setLanguage("en")}>
                 {copy.langEn}
               </LangButton>
             </div>
@@ -110,16 +439,10 @@ export default function App() {
           </p>
         )}
       </header>
-
+      {chrome}
       {viewOnly ? (
-          <main className="no-print mx-auto max-w-[1440px] px-5 py-6">
-          <ViewPlan
-            guests={state.guests}
-            floor={state.floor}
-            assignments={state.assignments}
-            copy={copy}
-            lang={state.lang}
-          />
+        <main className="no-print mx-auto max-w-[1440px] px-5 py-6">
+          <ViewPlan guests={state.guests} floor={state.floor} assignments={state.assignments} copy={copy} lang={state.lang} />
         </main>
       ) : (
         <>
@@ -135,7 +458,10 @@ export default function App() {
                       "flex items-center gap-2 rounded-full px-3 py-2 text-base whitespace-nowrap",
                       state.step === step ? "bg-accent text-white" : "bg-card text-ink hover:bg-white",
                     )}
-                    onClick={() => update((current) => ({ ...current, step }))}
+                    onClick={() => {
+                      setState((current) => ({ ...current, step }));
+                      if (canEditRef.current) scheduleSave();
+                    }}
                   >
                     <span className={cx("grid h-7 w-7 place-items-center rounded-full text-sm", state.step === step ? "bg-white/20" : "bg-paper")}>
                       {index + 1}
@@ -148,85 +474,128 @@ export default function App() {
             </ol>
           </nav>
           <main className="no-print mx-auto max-w-[1440px] px-5 py-6">
-            {state.step === "import" && (
-              <ImportPanel
-                guests={state.guests}
-                assignments={state.assignments}
-                copy={copy}
-                lang={state.lang}
-                onAdd={addGuests}
-                onUpdate={updateGuest}
-                onDelete={(id) => update((current) => withPlan(current, { guests: current.guests.filter((guest) => guest.id !== id) }))}
-                onClear={() => update((current) => withPlan(current, { guests: [], trash: [], assignments: {} }))}
-              />
-            )}
-            {state.step === "priority" && (
-              <PriorityStep
-                guests={state.guests}
-                assignments={state.assignments}
-                copy={copy}
-                lang={state.lang}
-                onUpdate={updateGuest}
-              />
-            )}
-            {state.step === "floor" && (
-              <FloorEditor
-                floor={state.floor}
-                copy={copy}
-                onChange={(floor) => update((current) => withPlan(current, { floor }))}
-              />
-            )}
-            {state.step === "place" && (
-              <PlaceStep
-                guests={state.guests}
-                trash={state.trash}
-                floor={state.floor}
-                assignments={state.assignments}
-                copy={copy}
-                lang={state.lang}
-                onPlace={place}
-                onUnseat={(guestId) => update((current) => ({ ...current, assignments: unseatGuest(current.assignments, guestId) }))}
-                onTrash={(guestId) => update((current) => trashGuest(current, guestId))}
-                onRestore={(guestId) => update((current) => restoreGuest(current, guestId))}
-                onUpdate={updateGuest}
-                onAdd={addGuests}
-              />
-            )}
-            {state.step === "export" && (
-              <div className="space-y-4">
-                <p className="text-lg">{copy.exportLead}</p>
-                <div className="flex flex-wrap items-start gap-3">
-                  <button type="button" data-testid="print-button" className={primaryButton} onClick={() => window.print()}>
-                    {copy.print}
-                  </button>
-                  <div className="max-w-sm">
-                    <button type="button" data-testid="save-pdf" className={secondaryButton} onClick={() => window.print()}>
-                      {copy.savePdf}
+            <div className={!canEdit && state.step !== "export" ? "pointer-events-none select-none opacity-80" : undefined}>
+              {state.step === "import" && (
+                <ImportPanel
+                  guests={state.guests}
+                  assignments={state.assignments}
+                  copy={copy}
+                  lang={state.lang}
+                  onAdd={addGuests}
+                  onUpdate={updateGuest}
+                  onDelete={(id) => update((current) => withPlan(current, { guests: current.guests.filter((guest) => guest.id !== id) }))}
+                  onClear={() => update((current) => withPlan(current, { guests: [], trash: [], assignments: {} }))}
+                />
+              )}
+              {state.step === "priority" && (
+                <PriorityStep guests={state.guests} assignments={state.assignments} copy={copy} lang={state.lang} onUpdate={updateGuest} />
+              )}
+              {state.step === "floor" && (
+                <FloorEditor floor={state.floor} copy={copy} onChange={(floor) => update((current) => withPlan(current, { floor }))} />
+              )}
+              {state.step === "place" && (
+                <PlaceStep
+                  guests={state.guests}
+                  trash={state.trash}
+                  floor={state.floor}
+                  assignments={state.assignments}
+                  copy={copy}
+                  lang={state.lang}
+                  onPlace={place}
+                  onUnseat={(guestId) => update((current) => ({ ...current, assignments: unseatGuest(current.assignments, guestId) }))}
+                  onTrash={(guestId) => update((current) => trashGuest(current, guestId))}
+                  onRestore={(guestId) => update((current) => restoreGuest(current, guestId))}
+                  onUpdate={updateGuest}
+                  onAdd={addGuests}
+                />
+              )}
+              {state.step === "export" && (
+                <div className="space-y-4">
+                  <p className="text-lg">{copy.exportLead}</p>
+                  <div className="flex flex-wrap items-start gap-3">
+                    <button type="button" data-testid="print-button" className={primaryButton} onClick={() => window.print()}>
+                      {copy.print}
                     </button>
-                    <p className="mt-2 text-sm text-muted" data-testid="save-pdf-hint">
-                      {copy.savePdfHint}
-                    </p>
+                    <div className="max-w-sm">
+                      <button type="button" data-testid="save-pdf" className={secondaryButton} onClick={() => window.print()}>
+                        {copy.savePdf}
+                      </button>
+                      <p className="mt-2 text-sm text-muted" data-testid="save-pdf-hint">
+                        {copy.savePdfHint}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="save-excel"
+                      className={secondaryButton}
+                      onClick={() => {
+                        void downloadSeatingWorkbook(state.floor, state.guests, state.assignments, copy, state.lang);
+                      }}
+                    >
+                      {copy.saveExcel}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    data-testid="save-excel"
-                    className={secondaryButton}
-                    onClick={() => {
-                      void downloadSeatingWorkbook(state.floor, state.guests, state.assignments, copy, state.lang);
-                    }}
-                  >
-                    {copy.saveExcel}
-                  </button>
                 </div>
-              </div>
-            )}
-            <StepNav copy={copy} step={state.step} onStep={(step) => update((current) => ({ ...current, step }))} />
+              )}
+            </div>
+            <StepNav
+              copy={copy}
+              step={state.step}
+              onStep={(step) => {
+                setState((current) => ({ ...current, step }));
+                if (canEditRef.current) scheduleSave();
+              }}
+            />
           </main>
         </>
       )}
       <PrintSheet preview={!viewOnly && state.step === "export"} state={state} copy={copy} />
     </div>
   );
+}
+
+function Header({ copy }: { copy: Copy }) {
+  return (
+    <header className="no-print border-b border-line bg-card">
+      <div className="mx-auto max-w-[1440px] px-5 py-5">
+        <p className="text-sm font-medium tracking-[0.18em] text-accent">{copy.kicker}</p>
+        <h1 className="mt-1 text-4xl font-semibold tracking-tight">{copy.title}</h1>
+      </div>
+    </header>
+  );
+}
+
+async function refreshList(
+  setSummaries: (projects: ProjectSummary[]) => void,
+  setMessage: (message: string) => void,
+  copy: Copy,
+) {
+  const known = readProjectCodes();
+  if (known.length === 0) {
+    setSummaries([]);
+    return;
+  }
+  const result = await listProjects(known);
+  if (!result.ok || !result.data) {
+    setMessage(copy.storeUnavailable);
+    return;
+  }
+  const byCode = new Map(result.data.projects.map((project) => [project.code, project]));
+  for (const knownCode of known) {
+    if (!byCode.has(knownCode)) forgetProject(knownCode);
+  }
+  setSummaries(known.flatMap((knownCode) => {
+    const project = byCode.get(knownCode);
+    return project ? [project] : [];
+  }));
+}
+
+function hasStoredPlan(): boolean {
+  try {
+    return Boolean(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return false;
+  }
 }
 
 function PriorityStep({
@@ -246,24 +615,8 @@ function PriorityStep({
   return (
     <div className="space-y-4">
       <p className="text-lg">{copy.priorityLead}</p>
-      <GuestSearch
-        copy={copy}
-        lang={lang}
-        query={query}
-        onQuery={setQuery}
-        guests={guests}
-        assignments={assignments}
-        showPriority
-      />
-      <GuestList
-        guests={guests}
-        assignments={assignments}
-        copy={copy}
-        lang={lang}
-        mode="priority"
-        query={query}
-        onUpdate={onUpdate}
-      />
+      <GuestSearch copy={copy} lang={lang} query={query} onQuery={setQuery} guests={guests} assignments={assignments} showPriority />
+      <GuestList guests={guests} assignments={assignments} copy={copy} lang={lang} mode="priority" query={query} onUpdate={onUpdate} />
     </div>
   );
 }

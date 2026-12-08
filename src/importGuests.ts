@@ -211,7 +211,14 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
 
   if (rows.length === 0) return { guests: [], skipped: 0, truncated: false, error: "empty" };
 
-  const hasHeader = rowIsHeader(rows[0]);
+  let headerIndex = -1;
+  for (let index = 0; index < Math.min(rows.length, 8); index += 1) {
+    if (rowIsHeader(rows[index])) {
+      headerIndex = index;
+      break;
+    }
+  }
+  const hasHeader = headerIndex >= 0;
   let nameIndex = 0;
   let titleIndex = 1;
   let companyIndex = 2;
@@ -220,7 +227,8 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
   let dataRows = rows;
 
   if (hasHeader) {
-    const roles = columnRoles(rows[0]);
+    const headerRow = rows[headerIndex];
+    const roles = columnRoles(headerRow);
     nameIndex = roles.findIndex((role) => role.kind === "field" && role.field === "name");
     titleIndex = roles.findIndex((role) => role.kind === "field" && role.field === "title");
     companyIndex = roles.findIndex((role) => role.kind === "field" && role.field === "company");
@@ -236,7 +244,7 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
       title: headerOf(titleIndex),
       company: headerOf(companyIndex),
     };
-    dataRows = rows.slice(1);
+    dataRows = rows.slice(headerIndex + 1);
   }
 
   const guests: Guest[] = [];
@@ -253,8 +261,9 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
       truncated = true;
       break;
     }
+    const headerRow = hasHeader ? rows[headerIndex] : rows[0];
     const extras: ExtraField[] = extraIndexes.slice(0, LIMITS.maxExtras).map((index) => ({
-      header: rows[0][index] ?? "",
+      header: headerRow[index] ?? "",
       value: row[index] ?? "",
     }));
     guests.push(

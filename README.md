@@ -4,7 +4,7 @@ A local seating planner for a VIP theatre event. The guest list stays on the lef
 
 The app does not rank guests, does not download the [Protocol Division precedence list](https://www.protocol.gov.hk/en/precedence.html), and does not invent sample people. That page opens in a new tab when you ask for it. Priority tags are optional labels you set by hand.
 
-Guest lists and the floor plan stay in this browser (`localStorage`). There is no login, database, or API key.
+A project is opened with a link and a short code. There is no login. The plan is stored in the app's Postgres database. On this computer, with no database configured, the same store runs in memory so you can try it. An older plan left in this browser can be saved as a project from the list.
 
 ## Run it
 
@@ -15,14 +15,14 @@ npm install
 npm run dev
 ```
 
-Open the URL Vite prints (http://localhost:5173). The interface starts in Traditional Chinese. Use the **EN** control to switch to English.
+Open http://localhost:5173. The interface starts in Traditional Chinese. Use the **EN** control to switch to English.
 
 ```bash
 npm test
 npm run build
 ```
 
-`npm run build` writes a static site to `dist/`. `npm run preview` serves that folder.
+`npm run build` builds the app and applies database migrations when `DATABASE_URL` is set.
 
 ## How to use it
 
@@ -34,4 +34,4 @@ npm run build
 
 A narrow window, including a phone, only shows the finished plan. Widen the browser on a desktop to edit.
 
-Refreshing the page keeps the guests, the floor, and who is sitting where.
+Share shows a link (`/join/` plus the code) and the code. Only one person edits at a time. They type a name, and **編輯完成 / Finished editing** records that name and the time. **標記完成 / Mark completed** keeps the project for 5 days, then removes it. Finished editing does not start those 5 days. **空白名單 / Blank guest list** is a separate Excel file with 姓名, 職銜, and 機構.

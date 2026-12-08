@@ -520,7 +520,7 @@ describe("protocol reference", () => {
     expect(PRECEDENCE_URL).toBe("https://www.protocol.gov.hk/en/precedence.html");
     const source = appSource();
     expect(source.match(/protocol\.gov\.hk/g)).toEqual(["protocol.gov.hk"]);
-    expect(source).not.toMatch(/\bfetch\s*\(/);
+    expect(source.split("\n").some((line) => /fetch\s*\(/.test(line) && /protocol\.gov\.hk|PRECEDENCE_URL/.test(line))).toBe(false);
     expect(source).not.toMatch(/XMLHttpRequest/);
     expect(source).not.toMatch(/<iframe/i);
     expect(source).not.toMatch(/notePlaceholder/);
