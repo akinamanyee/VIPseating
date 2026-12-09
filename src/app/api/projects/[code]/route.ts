@@ -11,7 +11,7 @@ import {
 } from "../../../../server/projects";
 import { normalizeShareCode } from "../../../../shareCode";
 import { fail, fromBody, json, limited, lockToken, unavailable } from "../respond";
-import { allowAll, clientKey, MUTATE_CODE_LIMIT, MUTATE_IP_LIMIT, MUTATE_WINDOW_MS } from "../../../../server/rateLimit";
+import { allowShared, clientKey, MUTATE_CODE_LIMIT, MUTATE_IP_LIMIT, MUTATE_WINDOW_MS } from "../../../../server/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,13 +33,14 @@ export async function POST(request: Request, context: Context) {
   const { code } = await context.params;
   const ip = clientKey(request);
   const projectKey = normalizeShareCode(code).slice(0, 26) || "-";
-  if (
-    !allowAll([
+  try {
+    const allowed = await allowShared([
       { key: `mutate:${ip}:${projectKey}`, limit: MUTATE_CODE_LIMIT, windowMs: MUTATE_WINDOW_MS },
       { key: `mutate:${ip}`, limit: MUTATE_IP_LIMIT, windowMs: MUTATE_WINDOW_MS },
-    ])
-  ) {
-    return limited();
+    ]);
+    if (!allowed) return limited();
+  } catch (error) {
+    return unavailable(error);
   }
   const body = await fromBody(request);
   if (body instanceof Response) return body;

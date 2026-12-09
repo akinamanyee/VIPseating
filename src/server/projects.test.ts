@@ -30,6 +30,13 @@ async function storedOwnerFailures(code: string): Promise<number> {
   return Number(rows[0]?.failures ?? 0);
 }
 
+async function storedBucketHits(key: string): Promise<number> {
+  const rows = await transaction(async (query) =>
+    query<{ hits: number | string }>(`select hits from rate_limit_buckets where bucket_key = $1`, [key]),
+  );
+  return Number(rows[0]?.hits ?? 0);
+}
+
 describe("shared projects", () => {
   it("does not open a project for a wrong code", async () => {
     const missing = await getProject("ZZZZZZ", "");
@@ -137,6 +144,15 @@ describe("shared projects", () => {
     expect(refused.status).toBe(429);
     expect(await refused.json()).toEqual({ error: "limited" });
     expect(refused.headers.get("retry-after")).toBe("60");
+
+    const bucket = `create:${ip}`;
+    const hits = await storedBucketHits(bucket);
+    expect(hits).toBeGreaterThanOrEqual(CREATE_LIMIT);
+    resetRateLimits();
+    const again = await createProjectRoute(postJson("http://localhost/api/projects", { name: "再一場" }, ip));
+    expect(again.status).toBe(429);
+    expect(await again.json()).toEqual({ error: "limited" });
+    expect(await storedBucketHits(bucket)).toBe(hits);
   }, 30000);
 
   it("refuses a mutation past the limit and still saves under it", async () => {
@@ -178,6 +194,20 @@ describe("shared projects", () => {
     expect(refused).not.toBeNull();
     if (!refused) return;
     expect(await refused.json()).toEqual({ error: "limited" });
+
+    const codeBucket = `mutate:${ip}:${code}`;
+    const ipBucket = `mutate:${ip}`;
+    const codeHits = await storedBucketHits(codeBucket);
+    const ipHits = await storedBucketHits(ipBucket);
+    expect(codeHits).toBeGreaterThanOrEqual(MUTATE_CODE_LIMIT);
+    expect(ipHits).toBeGreaterThanOrEqual(1);
+    expect(ipHits).toBeLessThanOrEqual(MUTATE_IP_LIMIT);
+    resetRateLimits();
+    const again = await mutateProject(postJson(`http://localhost/api/projects/${code}`, { action: "lock" }, ip), context);
+    expect(again.status).toBe(429);
+    expect(await again.json()).toEqual({ error: "limited" });
+    expect(await storedBucketHits(codeBucket)).toBe(codeHits);
+    expect(await storedBucketHits(ipBucket)).toBe(ipHits);
   }, 30000);
 
   it("keeps owner-code failures in the database after the memory limiter is cleared", async () => {

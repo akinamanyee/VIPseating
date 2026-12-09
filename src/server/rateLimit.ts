@@ -1,9 +1,13 @@
+import { transaction } from "./db";
+
 export const CREATE_LIMIT = 5;
 export const CREATE_WINDOW_MS = 60_000;
 
 export const MUTATE_CODE_LIMIT = 120;
 export const MUTATE_IP_LIMIT = 600;
 export const MUTATE_WINDOW_MS = 60_000;
+
+type SharedCheck = { key: string; limit: number; windowMs: number };
 
 type Bucket = { count: number; resetAt: number };
 
@@ -34,14 +38,45 @@ export function allow(key: string, limit: number, windowMs: number): boolean {
   return true;
 }
 
-export function allowAll(checks: { key: string; limit: number; windowMs: number }[]): boolean {
-  if (checks.some((check) => overLimit(check.key, check.limit, check.windowMs))) return false;
-  for (const check of checks) noteFailure(check.key, check.windowMs);
-  return true;
-}
-
 export function resetRateLimits(): void {
   buckets.clear();
+}
+
+function windowSeconds(windowMs: number): number {
+  return Math.max(1, Math.ceil(windowMs / 1000));
+}
+
+export async function allowShared(checks: SharedCheck[]): Promise<boolean> {
+  const ordered = [...checks].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return transaction(async (query) => {
+    for (const check of ordered) {
+      const rows = await query<{ hits: number | string }>(
+        `select hits from rate_limit_buckets
+         where bucket_key = $1
+           and window_start > now() - ($2::int * interval '1 second')
+         for update`,
+        [check.key, windowSeconds(check.windowMs)],
+      );
+      if (Number(rows[0]?.hits ?? 0) >= check.limit) return false;
+    }
+    for (const check of ordered) {
+      await query(
+        `insert into rate_limit_buckets (bucket_key, hits, window_start)
+         values ($1, 1, now())
+         on conflict (bucket_key) do update
+         set hits = case
+               when rate_limit_buckets.window_start <= now() - ($2::int * interval '1 second') then 1
+               else rate_limit_buckets.hits + 1
+             end,
+             window_start = case
+               when rate_limit_buckets.window_start <= now() - ($2::int * interval '1 second') then now()
+               else rate_limit_buckets.window_start
+             end`,
+        [check.key, windowSeconds(check.windowMs)],
+      );
+    }
+    return true;
+  });
 }
 
 export function clientKey(request: Request): string {
