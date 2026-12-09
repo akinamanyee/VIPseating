@@ -95,7 +95,7 @@ export function GuestList({
           data-testid={mode === "place" ? "place-guest-scroll" : undefined}
           className={cx(
             "space-y-3",
-            mode === "place" && "max-h-[calc(100dvh-22rem)] overflow-y-auto overscroll-contain pr-1",
+            mode === "place" && "pointer-events-auto max-h-[calc(100dvh-22rem)] overflow-y-auto overscroll-contain pr-1",
           )}
         >
           {visible.map((guest) => {

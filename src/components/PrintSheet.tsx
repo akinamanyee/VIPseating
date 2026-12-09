@@ -20,6 +20,7 @@ export function PrintSheet({ preview, state, copy }: PrintSheetProps) {
     >
       <SeatingGrid
         mode="print"
+        screenHover={preview}
         floor={state.floor}
         guestsById={guestsById}
         assignments={state.assignments}

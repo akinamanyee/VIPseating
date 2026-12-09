@@ -28,6 +28,8 @@ interface SeatingGridProps {
   onSeatPointerDown?: (event: ReactPointerEvent, guestId: string) => void;
   onUnseat?: (guestId: string) => void;
   ignoreClick?: () => boolean;
+  /** On-screen export seats use the print layout and still open the Place card. Paper does not. */
+  screenHover?: boolean;
 }
 
 function matchesQuery(guest: Guest | undefined, query: string): boolean {
@@ -48,6 +50,7 @@ export function SeatingGrid({
   onSeatPointerDown,
   onUnseat,
   ignoreClick,
+  screenHover = false,
 }: SeatingGridProps) {
   const [hoverTip, setHoverTip] = useState<Tip | null>(null);
   const [pinnedTip, setPinnedTip] = useState<Tip | null>(null);
@@ -58,20 +61,22 @@ export function SeatingGrid({
     assignments,
     guestsById,
     draggingGuestId,
+    screenHover,
   });
-  hoverRef.current = { mode, assignments, guestsById, draggingGuestId };
+  hoverRef.current = { mode, assignments, guestsById, draggingGuestId, screenHover };
 
   useEffect(() => {
-    if (mode === "print") return;
+    if (mode === "print" && !screenHover) return;
     const showAt = (x: number, y: number) => {
       const current = hoverRef.current;
-      if (current.mode === "print" || current.draggingGuestId) {
+      if ((current.mode === "print" && !current.screenHover) || current.draggingGuestId) {
         setHoverTip((tip) => (tip ? null : tip));
         return;
       }
       const element = document.elementFromPoint(x, y);
       const seat = element?.closest("[data-seat-id]");
-      if (!seat || seat.closest("[data-print-sheet]")) {
+      const printed = Boolean(seat?.closest("[data-print-sheet]"));
+      if (!seat || (printed && !current.screenHover)) {
         setHoverTip((tip) => (tip ? null : tip));
         return;
       }
@@ -95,9 +100,9 @@ export function SeatingGrid({
       window.removeEventListener("pointermove", onPointer);
       window.removeEventListener("scroll", hide, true);
     };
-  }, [mode]);
+  }, [mode, screenHover]);
 
-  const tip = mode === "print" ? null : hoverTip ?? pinnedTip;
+  const tip = mode === "print" && !screenHover ? null : hoverTip ?? pinnedTip;
 
   const placeTip = (seatId: string, guest: Guest, rect: DOMRect): Tip => {
     const width = 256;
@@ -126,7 +131,7 @@ export function SeatingGrid({
         </div>
       )}
       <div
-        className={mode === "print" ? "w-full" : "overflow-x-auto pb-2"}
+        className={mode === "print" ? "w-full" : "pointer-events-auto overflow-x-auto pb-2"}
         {...(mode === "print" ? {} : { "data-seat-scroller": "" })}
       >
         <div className={mode === "print" ? "w-full" : "w-max min-w-full"}>
@@ -214,7 +219,11 @@ export function SeatingGrid({
                                   boxShadow: swatch ? `inset 4px 0 0 ${swatch.chip}` : undefined,
                                 }}
                                 {...(mode === "print"
-                                  ? { "data-print-seat": id, "data-center": center ? "true" : "false" }
+                                  ? {
+                                      "data-print-seat": id,
+                                      "data-center": center ? "true" : "false",
+                                      ...(screenHover ? { "data-seat-id": id } : {}),
+                                    }
                                   : {
                                       "data-seat-id": id,
                                       "data-testid": "seat",
@@ -229,7 +238,7 @@ export function SeatingGrid({
                                   onSeatPointerDown(event, guest.id);
                                 }}
                                 onClick={(event) => {
-                                  if (mode === "print" || !guest) return;
+                                  if (!guest || (mode === "print" && !screenHover)) return;
                                   if (ignoreClick?.()) return;
                                   const rect = event.currentTarget.getBoundingClientRect();
                                   setPinnedTip((current) => (current?.seatId === id ? null : placeTip(id, guest, rect)));
@@ -297,7 +306,7 @@ export function SeatingGrid({
           <div
             role="tooltip"
             data-testid="seat-tooltip"
-            className="pointer-events-none fixed z-50 w-64 rounded-xl border border-line bg-card p-3 shadow-lg"
+            className="no-print pointer-events-none fixed z-50 w-64 rounded-xl border border-line bg-card p-3 shadow-lg"
             style={{ top: tip.top, left: tip.left }}
           >
             <TipBody guest={tip.guest} seatId={tip.seatId} copy={copy} lang={lang} />

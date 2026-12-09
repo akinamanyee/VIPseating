@@ -495,6 +495,14 @@ export default function App({ joinCode }: { joinCode?: string }) {
                 </li>
               ))}
               </ol>
+              <StepNav
+                copy={copy}
+                step={state.step}
+                onStep={(step) => {
+                  setState((current) => ({ ...current, step }));
+                  if (canEditRef.current) scheduleSave();
+                }}
+              />
               <SaveStatus copy={copy} status={saveStatus} canEdit={canEdit} onSave={() => void persist()} />
             </div>
             {loadNotice && (
@@ -543,6 +551,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
                   onRestore={(guestId) => update((current) => restoreGuest(current, guestId))}
                   onUpdate={updateGuest}
                   onAdd={addGuests}
+                  editing={canEdit}
                 />
               )}
               {state.step === "export" && (
@@ -574,14 +583,6 @@ export default function App({ joinCode }: { joinCode?: string }) {
                 </div>
               )}
             </div>
-            <StepNav
-              copy={copy}
-              step={state.step}
-              onStep={(step) => {
-                setState((current) => ({ ...current, step }));
-                if (canEditRef.current) scheduleSave();
-              }}
-            />
           </main>
         </>
       )}
@@ -747,13 +748,11 @@ function StepNav({ copy, step, onStep }: { copy: Copy; step: StepId; onStep: (st
   const previous = STEPS[index - 1];
   const next = STEPS[index + 1];
   return (
-    <div className="mt-8 flex items-center justify-between gap-3">
-      {previous ? (
-        <button type="button" className={secondaryButton} onClick={() => onStep(previous)}>
+    <div className="flex shrink-0 items-center gap-2">
+      {previous && (
+        <button type="button" data-testid="step-back" className={secondaryButton} onClick={() => onStep(previous)}>
           {copy.back}
         </button>
-      ) : (
-        <span />
       )}
       {next && (
         <button type="button" data-testid="step-next" className={primaryButton} onClick={() => onStep(next)}>

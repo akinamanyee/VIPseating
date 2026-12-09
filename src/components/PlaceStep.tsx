@@ -21,6 +21,8 @@ interface PlaceStepProps {
   onRestore: (guestId: string) => void;
   onUpdate: (id: string, patch: GuestPatch) => void;
   onAdd: (guests: Guest[]) => void;
+  /** False when she is only looking. The scroll panes and the seat card still work. */
+  editing: boolean;
 }
 
 export function PlaceStep({
@@ -36,10 +38,11 @@ export function PlaceStep({
   onRestore,
   onUpdate,
   onAdd,
+  editing,
 }: PlaceStepProps) {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const drag = useSeatDrag(true, (guestId, seatId) => {
+  const drag = useSeatDrag(editing, (guestId, seatId) => {
     const result = onPlace(guestId, seatId);
     setNotice(result === "occupied" ? copy.seatTaken : null);
   });
