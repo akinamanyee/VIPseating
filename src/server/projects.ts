@@ -3,7 +3,7 @@ import { isShareCode, makeShareCode, normalizeShareCode } from "../shareCode";
 import type { EventKind, ProjectDetail, ProjectEvent, ProjectSummary } from "../projectTypes";
 import { transaction, type Query } from "./db";
 import { hashOwnerCode, makeOwnerCode, ownerCodeMatches } from "./ownerCode";
-import { allow, noteFailure, overLimit } from "./rateLimit";
+import { allow } from "./rateLimit";
 
 const PLAN_LIMIT = 1_000_000;
 const NAME_LIMIT = 80;
@@ -397,13 +397,42 @@ export async function undoCompleted(rawCode: string, confirm: unknown, nameInput
   });
 }
 
+const OWNER_FAILURE_LIMIT = 8;
+const OWNER_FAILURE_WINDOW_SECONDS = 15 * 60;
+
+async function ownerFailureCount(query: Query, code: string): Promise<number> {
+  const rows = await query<{ failures: number | string }>(
+    `select failures from owner_code_failures
+     where project_code = $1
+       and window_start > now() - ($2::int * interval '1 second')`,
+    [code, OWNER_FAILURE_WINDOW_SECONDS],
+  );
+  return Number(rows[0]?.failures ?? 0);
+}
+
+async function recordOwnerFailure(query: Query, code: string): Promise<void> {
+  await query(
+    `insert into owner_code_failures (project_code, failures, window_start)
+     values ($1, 1, now())
+     on conflict (project_code) do update
+     set failures = case
+           when owner_code_failures.window_start <= now() - ($2::int * interval '1 second') then 1
+           else owner_code_failures.failures + 1
+         end,
+         window_start = case
+           when owner_code_failures.window_start <= now() - ($2::int * interval '1 second') then now()
+           else owner_code_failures.window_start
+         end`,
+    [code, OWNER_FAILURE_WINDOW_SECONDS],
+  );
+}
+
 async function requireOwner(query: Query, code: string, confirm: unknown): Promise<{ ok: true } | StoreFailure> {
-  const windowMs = 15 * 60_000;
-  if (overLimit(`owner:${code}`, 8, windowMs)) return { ok: false, error: "bad_code" };
+  if ((await ownerFailureCount(query, code)) >= OWNER_FAILURE_LIMIT) return { ok: false, error: "bad_code" };
   const rows = await query<{ owner_hash: string | null }>(`select owner_hash from projects where code = $1`, [code]);
   if (!rows[0]) return { ok: false, error: "not_found" };
   if (!ownerCodeMatches(confirm, rows[0].owner_hash)) {
-    noteFailure(`owner:${code}`, windowMs);
+    await recordOwnerFailure(query, code);
     return { ok: false, error: "bad_code" };
   }
   return { ok: true };

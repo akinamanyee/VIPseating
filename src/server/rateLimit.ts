@@ -1,3 +1,10 @@
+export const CREATE_LIMIT = 5;
+export const CREATE_WINDOW_MS = 60_000;
+
+export const MUTATE_CODE_LIMIT = 120;
+export const MUTATE_IP_LIMIT = 600;
+export const MUTATE_WINDOW_MS = 60_000;
+
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
@@ -25,6 +32,16 @@ export function allow(key: string, limit: number, windowMs: number): boolean {
   if (overLimit(key, limit, windowMs)) return false;
   noteFailure(key, windowMs);
   return true;
+}
+
+export function allowAll(checks: { key: string; limit: number; windowMs: number }[]): boolean {
+  if (checks.some((check) => overLimit(check.key, check.limit, check.windowMs))) return false;
+  for (const check of checks) noteFailure(check.key, check.windowMs);
+  return true;
+}
+
+export function resetRateLimits(): void {
+  buckets.clear();
 }
 
 export function clientKey(request: Request): string {

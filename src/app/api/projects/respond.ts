@@ -13,6 +13,19 @@ export function fail(result: StoreFailure) {
   return json({ error: result.error, holder: result.holder ?? "" }, status);
 }
 
+export function limited() {
+  return NextResponse.json(
+    { error: "limited" },
+    {
+      status: 429,
+      headers: {
+        "cache-control": "private, no-store",
+        "retry-after": "60",
+      },
+    },
+  );
+}
+
 export function unavailable(error: unknown) {
   const message = error instanceof Error ? error.message : "";
   if (/postgres:\/\//i.test(message) || message.includes("DATABASE_URL")) {

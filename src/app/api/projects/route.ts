@@ -1,6 +1,6 @@
 import { createProject, listProjects } from "../../../server/projects";
-import { allow, clientKey } from "../../../server/rateLimit";
-import { fail, fromBody, json, unavailable } from "./respond";
+import { allow, clientKey, CREATE_LIMIT, CREATE_WINDOW_MS } from "../../../server/rateLimit";
+import { fail, fromBody, json, limited, unavailable } from "./respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +17,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!allow(`create:${clientKey(request)}`, CREATE_LIMIT, CREATE_WINDOW_MS)) return limited();
   const body = await fromBody(request);
   if (body instanceof Response) return body;
   try {

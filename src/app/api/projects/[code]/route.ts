@@ -9,8 +9,9 @@ import {
   takeOver,
   undoCompleted,
 } from "../../../../server/projects";
-import { fail, fromBody, json, lockToken, unavailable } from "../respond";
-import { clientKey } from "../../../../server/rateLimit";
+import { normalizeShareCode } from "../../../../shareCode";
+import { fail, fromBody, json, limited, lockToken, unavailable } from "../respond";
+import { allowAll, clientKey, MUTATE_CODE_LIMIT, MUTATE_IP_LIMIT, MUTATE_WINDOW_MS } from "../../../../server/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,16 @@ export async function GET(request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   const { code } = await context.params;
+  const ip = clientKey(request);
+  const projectKey = normalizeShareCode(code).slice(0, 26) || "-";
+  if (
+    !allowAll([
+      { key: `mutate:${ip}:${projectKey}`, limit: MUTATE_CODE_LIMIT, windowMs: MUTATE_WINDOW_MS },
+      { key: `mutate:${ip}`, limit: MUTATE_IP_LIMIT, windowMs: MUTATE_WINDOW_MS },
+    ])
+  ) {
+    return limited();
+  }
   const body = await fromBody(request);
   if (body instanceof Response) return body;
   const token = lockToken(request);
