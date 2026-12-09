@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { guestsFromPaste } from "./importGuests";
 import { PRECEDENCE_URL } from "./precedence";
-import { getCopy } from "./i18n";
+import { getCopy, loadedNoticeText } from "./i18n";
 import {
   centerSeats,
   columnCount,
@@ -95,6 +95,11 @@ describe("guest import", () => {
     const missing = guestsFromPaste("Title,Company\nDirector,Office");
     expect(missing.error).toBe("no-name-column");
     expect(missing.guests).toEqual([]);
+    expect(missing.skippedColumns).toEqual([]);
+
+    const empty = guestsFromPaste("   ");
+    expect(empty.error).toBe("empty");
+    expect(empty.guests).toEqual([]);
   });
 
   it("accepts mixed Chinese and English headers", () => {
@@ -114,28 +119,39 @@ describe("guest import", () => {
     });
   });
 
-  it("keeps a column that matches nothing", () => {
+  it("skips a column that matches nothing and still loads the named guests", () => {
     const result = guestsFromPaste("Name,Title,Company,Table\nAda,Director,Office,A");
-    expect(result.guests[0].extras).toEqual([{ header: "Table", value: "A" }]);
+    expect(result.error).toBeUndefined();
+    expect(result.guests.map((guest) => guest.name)).toEqual(["Ada"]);
+    expect(result.guests[0]).toMatchObject({
+      name: "Ada",
+      title: "Director",
+      company: "Office",
+      extras: [],
+    });
     expect(result.guests[0].sourceHeaders).toEqual({ name: "Name", title: "Title", company: "Company" });
+    expect(result.skippedColumns).toEqual(["Table"]);
   });
 
-  it("keeps an unmatched column wherever it sits", () => {
+  it("names an unmatched column wherever it sits and does not invent a guest", () => {
     const before = guestsFromPaste("Table,Company,Name,Title\nA,Office,Ada,Director");
     expect(before.guests[0]).toMatchObject({
       name: "Ada",
       title: "Director",
       company: "Office",
       sourceHeaders: { name: "Name", title: "Title", company: "Company" },
-      extras: [{ header: "Table", value: "A" }],
+      extras: [],
     });
+    expect(before.skippedColumns).toEqual(["Table"]);
+    expect(before.guests.map((guest) => guest.name)).toEqual(["Ada"]);
     const between = guestsFromPaste("Name,Table,Title,Company\nAda,A,Director,Office");
     expect(between.guests[0]).toMatchObject({
       name: "Ada",
       title: "Director",
       company: "Office",
-      extras: [{ header: "Table", value: "A" }],
+      extras: [],
     });
+    expect(between.skippedColumns).toEqual(["Table"]);
   });
 
   it("maps misspelled headers by closeness, not by column position", () => {
@@ -153,16 +169,18 @@ describe("guest import", () => {
       title: "",
       company: "Office",
       sourceHeaders: { name: "Name", title: "", company: "Company" },
-      extras: [{ header: "cpmpay", value: "Wrong" }],
+      extras: [],
     });
+    expect(exactWins.skippedColumns).toEqual(["cpmpay"]);
     const closerWins = guestsFromPaste("Table,tiltel,nmae\nA,Director,Ada");
     expect(closerWins.guests[0]).toMatchObject({
       name: "Ada",
       title: "Director",
       company: "",
       sourceHeaders: { name: "nmae", title: "tiltel", company: "" },
-      extras: [{ header: "Table", value: "A" }],
+      extras: [],
     });
+    expect(closerWins.skippedColumns).toEqual(["Table"]);
   });
 
   it("keeps a near-miss Chinese header exact and does not map it", () => {
@@ -172,8 +190,9 @@ describe("guest import", () => {
       name: "陳大文",
       title: "",
       company: "禮賓處",
-      extras: [{ header: "職街", value: "主席" }],
+      extras: [],
     });
+    expect(shifted.skippedColumns).toEqual(["職街"]);
 
     const missingName = guestsFromPaste("姓明\t職銜\t機構\n陳大文\t主席\t禮賓處");
     expect(missingName.error).toBe("no-name-column");
@@ -185,6 +204,47 @@ describe("guest import", () => {
     expect(result.error).toBeUndefined();
     expect(result.guests.map((guest) => guest.name)).toEqual(["Nate"]);
     expect(result.guests[0].sourceHeaders).toBeNull();
+  });
+
+  it("treats 公司 as 機構 only when the sheet has no 機構 column", () => {
+    const alias = guestsFromPaste("姓名,職銜,公司\n陳大文,主席,職安局");
+    expect(alias.error).toBeUndefined();
+    expect(alias.guests[0]).toMatchObject({
+      name: "陳大文",
+      title: "主席",
+      company: "職安局",
+      extras: [],
+      sourceHeaders: { name: "姓名", title: "職銜", company: "公司" },
+    });
+    expect(alias.skippedColumns).toEqual([]);
+
+    const both = guestsFromPaste("姓名,機構,公司\n陳大文,禮賓處,職安局");
+    expect(both.guests[0]).toMatchObject({ name: "陳大文", company: "禮賓處", extras: [] });
+    expect(both.skippedColumns).toEqual(["公司"]);
+
+    const onlyCompany = guestsFromPaste("公司\n職安局");
+    expect(onlyCompany.error).toBe("no-name-column");
+    expect(onlyCompany.guests).toEqual([]);
+  });
+
+  it("skips a second name column and names every unused column without failing", () => {
+    const doubled = guestsFromPaste("姓名,姓名,職銜\n陳大文,李小明,主席");
+    expect(doubled.error).toBeUndefined();
+    expect(doubled.guests).toHaveLength(1);
+    expect(doubled.guests[0]).toMatchObject({ name: "陳大文", title: "主席", company: "", extras: [] });
+    expect(doubled.skippedColumns).toEqual(["姓名"]);
+
+    const extra = guestsFromPaste("姓名,行業,會否出席\n陳大文,建造,是");
+    expect(extra.error).toBeUndefined();
+    expect(extra.guests.map((guest) => guest.name)).toEqual(["陳大文"]);
+    expect(extra.guests[0]).toMatchObject({ title: "", company: "", extras: [] });
+    expect(extra.skippedColumns).toEqual(["行業", "會否出席"]);
+    expect(loadedNoticeText(getCopy("zh"), "zh", {
+      count: extra.guests.length,
+      skipped: extra.skipped,
+      truncated: extra.truncated,
+      skippedColumns: extra.skippedColumns,
+    })).toBe("已載入 1 位嘉賓。略過了：行業、會否出席。只用姓名、職銜、機構。");
   });
 });
 
@@ -287,6 +347,13 @@ describe("seating rules", () => {
     expect(state.floor.rows[0]).toEqual({ tier: "vip", seats: [8] });
     expect(state.floor.rows[1].tier).toBe("ordinary");
     expect(state.assignments).toEqual({ r1c1s3: "g1" });
+  });
+
+  it("keeps extra fields already stored on a guest", () => {
+    const state = sanitizeState({
+      guests: [{ id: "g1", name: "Ada", title: "Director", company: "Office", extras: [{ header: "行業", value: "建造" }] }],
+    });
+    expect(state.guests[0].extras).toEqual([{ header: "行業", value: "建造" }]);
   });
 
   it("stores a guest added by hand the same way as an imported guest", () => {
@@ -484,6 +551,27 @@ describe("column labels and search copy", () => {
     expect(zh.searchUnseated).toBe("尚未入座");
     expect(en.searchUnseated).toBe("Not seated");
     expect(appSource()).not.toMatch(/scrollIntoView/);
+    expect(appSource()).not.toMatch(/劇場禮賓/);
+    expect(appSource()).not.toMatch(/Theatre protocol/);
+    expect(appSource()).not.toMatch(/對不上的欄位也會留下/);
+    expect(appSource()).not.toMatch(/guest-extra/);
+    expect(zh.title).toBe("貴賓座席編排 (研討會)");
+    expect(en.title).toBe("VIP seating planner (seminar)");
+    expect(zh.columnRule).toBe("只需三欄：姓名、職銜、機構。不要填稱呼，不要填勳銜（JP、MH）。");
+    expect(zh.columnRule).not.toContain("BBS");
+    expect(en.columnRule).toContain("JP, MH");
+    expect(zh.templateButton).toBe("下載空白表格");
+    expect(en.templateButton).toBe("Download blank form");
+    expect(zh.finishHint).toBe("交棒給下一個人。計劃會留下。");
+    expect(en.finishHint).toBe("Hand it to the next person. The plan stays.");
+    expect(zh.imported).toBe("已載入 {count} 位嘉賓。");
+    expect(loadedNoticeText(zh, "zh", { count: 12, skipped: 0, truncated: false, skippedColumns: [] })).toBe("已載入 12 位嘉賓。");
+    expect(loadedNoticeText(en, "en", {
+      count: 12,
+      skipped: 0,
+      truncated: false,
+      skippedColumns: ["Industry", "Attending"],
+    })).toBe("Loaded 12 guests. Skipped: Industry, Attending. Only name, title, and company are used.");
   });
 });
 

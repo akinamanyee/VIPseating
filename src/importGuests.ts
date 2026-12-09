@@ -1,4 +1,4 @@
-import { blankGuest, LIMITS, type ExtraField, type Guest, type SourceHeaders } from "./types";
+import { blankGuest, LIMITS, type Guest, type SourceHeaders } from "./types";
 
 export type ImportError = "empty" | "no-name-column";
 
@@ -6,7 +6,13 @@ export interface ImportResult {
   guests: Guest[];
   skipped: number;
   truncated: boolean;
+  /** Headers that were not name, title, or company. They are not stored on the guest. */
+  skippedColumns: string[];
   error?: ImportError;
+}
+
+function importFailure(error: ImportError, skipped = 0): ImportResult {
+  return { guests: [], skipped, truncated: false, skippedColumns: [], error };
 }
 
 const HEADER_FIELDS = {
@@ -84,6 +90,7 @@ export function parseDelimitedLine(line: string, delimiter: string): string[] {
  * Distance is Damerau–Levenshtein, and the ratio cap keeps short words
  * such as "note" or "Nate" from being swallowed by "name".
  * Chinese headers are exact only: 姓名, 職銜, 機構.
+ * 公司 is an alias for 機構, and only when the sheet has no 機構 column.
  */
 function fuzzyEnglishField(key: string): { field: Field; distance: number; ratio: number } | null {
   if (!/^[a-z]+$/.test(key)) return null;
@@ -124,10 +131,16 @@ function fieldForHeader(value: string): Field | null {
   return match.kind === "none" ? null : match.field;
 }
 
+const COMPANY_ALIAS = "公司";
+
+function isCompanyAlias(value: string): boolean {
+  return normHeader(value) === COMPANY_ALIAS;
+}
+
 function rowIsHeader(cells: string[]): boolean {
   const classified = cells.map((cell) => {
     const key = normHeader(cell);
-    const exact = Boolean(key && HEADER_FIELDS[key as keyof typeof HEADER_FIELDS]);
+    const exact = Boolean(key && (HEADER_FIELDS[key as keyof typeof HEADER_FIELDS] || key === COMPANY_ALIAS));
     return { key, exact, field: fieldForHeader(cell) };
   });
   if (classified.some((item) => item.exact)) return true;
@@ -145,8 +158,9 @@ type ColumnRole =
 /**
  * Column position does not choose the field.
  * An exact header claims name, title, or company before any misspelling.
+ * 公司 fills company only when 機構 (or Company) is absent. A second copy is skipped.
  * If several misspellings want the same field, the closer one wins.
- * Every other header stays an extra column.
+ * Every other header is skipped. It is named, and it is not stored on the guest.
  */
 function columnRoles(headers: string[]): ColumnRole[] {
   const matches = headers.map((header) => ({ header: header.trim(), match: matchHeader(header) }));
@@ -160,6 +174,14 @@ function columnRoles(headers: string[]): ColumnRole[] {
     used.add(item.match.field);
     roles[index] = { kind: "field", field: item.match.field, header: item.header };
   });
+
+  if (!used.has("company")) {
+    const alias = matches.findIndex((item) => isCompanyAlias(item.header));
+    if (alias >= 0) {
+      used.add("company");
+      roles[alias] = { kind: "field", field: "company", header: matches[alias].header };
+    }
+  }
 
   const fuzzyByField = new Map<Field, { index: number; distance: number; ratio: number; header: string }[]>();
   matches.forEach((item, index) => {
@@ -209,7 +231,7 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
     .map((row) => (Array.isArray(row) ? row.map(cellToString) : []))
     .filter((row) => row.some((cell) => cell !== ""));
 
-  if (rows.length === 0) return { guests: [], skipped: 0, truncated: false, error: "empty" };
+  if (rows.length === 0) return importFailure("empty");
 
   let headerIndex = -1;
   for (let index = 0; index < Math.min(rows.length, 8); index += 1) {
@@ -222,8 +244,8 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
   let nameIndex = 0;
   let titleIndex = 1;
   let companyIndex = 2;
-  let extraIndexes: number[] = [];
   let sourceHeaders: SourceHeaders | null = null;
+  let skippedColumns: string[] = [];
   let dataRows = rows;
 
   if (hasHeader) {
@@ -232,12 +254,8 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
     nameIndex = roles.findIndex((role) => role.kind === "field" && role.field === "name");
     titleIndex = roles.findIndex((role) => role.kind === "field" && role.field === "title");
     companyIndex = roles.findIndex((role) => role.kind === "field" && role.field === "company");
-    extraIndexes = roles
-      .map((role, index) => (role.kind === "extra" ? index : -1))
-      .filter((index) => index >= 0);
-    if (nameIndex === -1) {
-      return { guests: [], skipped: 0, truncated: false, error: "no-name-column" };
-    }
+    skippedColumns = roles.flatMap((role) => (role.kind === "extra" ? [role.header] : []));
+    if (nameIndex === -1) return importFailure("no-name-column");
     const headerOf = (index: number) => (index >= 0 && roles[index]?.kind === "field" ? roles[index].header : "");
     sourceHeaders = {
       name: headerOf(nameIndex),
@@ -261,31 +279,23 @@ export function guestsFromMatrix(matrix: unknown[][]): ImportResult {
       truncated = true;
       break;
     }
-    const headerRow = hasHeader ? rows[headerIndex] : rows[0];
-    const extras: ExtraField[] = extraIndexes.slice(0, LIMITS.maxExtras).map((index) => ({
-      header: headerRow[index] ?? "",
-      value: row[index] ?? "",
-    }));
     guests.push(
       blankGuest({
         name,
         title: titleIndex >= 0 ? row[titleIndex] ?? "" : "",
         company: companyIndex >= 0 ? row[companyIndex] ?? "" : "",
         sourceHeaders,
-        extras,
       }),
     );
   }
 
-  if (guests.length === 0) {
-    return { guests: [], skipped, truncated, error: "empty" };
-  }
-  return { guests, skipped, truncated };
+  if (guests.length === 0) return importFailure("empty", skipped);
+  return { guests, skipped, truncated, skippedColumns };
 }
 
 export function guestsFromPaste(text: string): ImportResult {
   const trimmed = text.replace(/^\uFEFF/, "").trim();
-  if (!trimmed) return { guests: [], skipped: 0, truncated: false, error: "empty" };
+  if (!trimmed) return importFailure("empty");
   const lines = trimmed.split(/\r?\n/).filter((line) => line.trim() !== "");
   const delimiter = detectDelimiter(lines[0] ?? "");
   const matrix = lines.map((line) => parseDelimitedLine(line, delimiter));

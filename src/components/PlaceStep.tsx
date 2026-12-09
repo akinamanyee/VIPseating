@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { fieldClass, primaryButton, secondaryButton } from "../cx";
 import type { Copy } from "../i18n";
-import { guestFieldLabel, type GuestPatch } from "../plan";
+import type { GuestPatch } from "../plan";
 import { blankGuest, type Assignments, type FloorPlan, type Guest, type Lang } from "../types";
 import { useSeatDrag } from "../useSeatDrag";
 import { GuestSearch } from "./GuestSearch";
@@ -86,7 +86,7 @@ export function PlaceStep({
           />
           {trash.length > 0 && <TrashList trash={trash} copy={copy} onRestore={onRestore} />}
         </div>
-        <div className="sticky top-[4.25rem] z-10 min-w-0 self-start">
+        <div className="sticky z-10 min-w-0 self-start" style={{ top: "var(--step-bar-offset, 4.25rem)" }}>
           <SeatingGrid
             mode="edit"
             floor={floor}
@@ -265,12 +265,10 @@ function TrashList({
             <article data-testid="trash-row" className="rounded-2xl border border-line bg-card px-4 py-3">
               <h3 className="text-xl font-semibold leading-snug">{guest.name}</h3>
               <p className="mt-1 text-base">
-                <span className="text-muted">{guestFieldLabel(guest, "title", copy.titleField)}</span>{" "}
-                {guest.title || copy.none}
+                <span className="text-muted">{copy.titleField}</span> {guest.title || copy.none}
               </p>
               <p className="text-base">
-                <span className="text-muted">{guestFieldLabel(guest, "company", copy.company)}</span>{" "}
-                {guest.company || copy.none}
+                <span className="text-muted">{copy.company}</span> {guest.company || copy.none}
               </p>
               <button
                 type="button"

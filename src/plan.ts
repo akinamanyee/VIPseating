@@ -38,11 +38,6 @@ export function patchGuest(guest: Guest, patch: GuestPatch): Guest {
   return next;
 }
 
-export function guestFieldLabel(guest: Guest, field: "name" | "title" | "company", fallback: string): string {
-  const header = guest.sourceHeaders?.[field]?.trim();
-  return header ? header : fallback;
-}
-
 export interface VipSwatch {
   id: string;
   bg: string;

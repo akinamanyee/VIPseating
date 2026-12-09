@@ -12,7 +12,7 @@ import { ProjectChrome } from "./components/ProjectChrome";
 import { ProjectHome } from "./components/ProjectHome";
 import { cx, primaryButton, secondaryButton } from "./cx";
 import { downloadSeatingWorkbook } from "./exportSheet";
-import { format, getCopy, type Copy } from "./i18n";
+import { format, getCopy, loadedNoticeText, type Copy, type LoadNotice } from "./i18n";
 import { openPrecedencePage, PRECEDENCE_URL } from "./precedence";
 import { createProject, getProject, listProjects, postProject } from "./projectClient";
 import {
@@ -69,6 +69,9 @@ export default function App({ joinCode }: { joinCode?: string }) {
   const [completedBy, setCompletedBy] = useState<string | null>(null);
   const [purgeAt, setPurgeAt] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "failed" | "lost">("idle");
+  const [loadNotice, setLoadNotice] = useState<LoadNotice | null>(null);
+  const [finishNote, setFinishNote] = useState("");
+  const stepBarRef = useRef<HTMLElement | null>(null);
   const viewOnly = useViewOnly();
   const copy = getCopy(joinCode ? state.lang : lang);
   const canEdit = Boolean(joinCode) && mine && !viewOnly;
@@ -182,9 +185,29 @@ export default function App({ joinCode }: { joinCode?: string }) {
   }, [joinCode, ready, code]);
 
   useEffect(() => {
+    setLoadNotice(null);
+    setFinishNote("");
+  }, [joinCode]);
+
+  useEffect(() => {
     document.title = copy.title;
     document.documentElement.lang = (joinCode ? state.lang : lang) === "zh" ? "zh-Hant" : "en";
   }, [copy.title, joinCode, lang, state.lang]);
+
+  useEffect(() => {
+    const nav = stepBarRef.current;
+    if (!nav) return;
+    const apply = () => {
+      document.documentElement.style.setProperty("--step-bar-offset", `${nav.offsetHeight + 8}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(nav);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--step-bar-offset");
+    };
+  }, [ready, viewOnly, joinCode]);
 
   const update = (recipe: (current: PlannerState) => PlannerState) => {
     if (!canEditRef.current) return;
@@ -334,12 +357,10 @@ export default function App({ joinCode }: { joinCode?: string }) {
       completedAt={completedAt}
       purgeAt={purgeAt}
       ownerCode={readOwnerCode(code)}
-      saveStatus={saveStatus}
       onName={(name) => {
         setProjectName(name);
         scheduleSave();
       }}
-      onSave={() => void persist()}
       onStart={async (name) => {
         if (!name.trim()) return copy.editorNameRequired;
         const result = await postProject<{ token: string; project: ProjectDetail }>(code, readLockToken(code), { action: "lock", name });
@@ -347,14 +368,6 @@ export default function App({ joinCode }: { joinCode?: string }) {
         writeLockToken(code, result.data.token);
         writeEditorName(name.trim());
         applyDetail(result.data.project, true);
-        return "";
-      }}
-      onFinish={async () => {
-        const result = await postProject<ProjectDetail>(code, readLockToken(code), { action: "finish" });
-        if (!result.ok || !result.data) return explain(result.error, result.holder);
-        writeLockToken(code, "");
-        applyDetail(result.data, false);
-        setMine(false);
         return "";
       }}
       onTakeOver={async (name, owner) => {
@@ -408,9 +421,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
       <header className="no-print border-b border-line bg-card">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-end justify-between gap-5 px-5 py-5">
           <div className="max-w-3xl">
-            <p className="text-sm font-medium tracking-[0.18em] text-accent">{copy.kicker}</p>
-            <h1 className="mt-1 text-4xl font-semibold tracking-tight">{copy.title}</h1>
-            <p className="mt-2 text-lg text-muted">{copy.subtitle}</p>
+            <h1 className="text-4xl font-semibold tracking-tight">{copy.title}</h1>
           </div>
           <div className="flex flex-wrap items-start gap-3">
             <div role="group" aria-label={copy.language} className="inline-flex rounded-full border border-line bg-paper p-1">
@@ -453,8 +464,13 @@ export default function App({ joinCode }: { joinCode?: string }) {
         </main>
       ) : (
         <>
-          <nav aria-label={copy.steps.place} className="no-print sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
-            <ol className="mx-auto flex max-w-[1440px] gap-2 overflow-x-auto px-5 py-3">
+          <nav
+            ref={stepBarRef}
+            aria-label={copy.steps.place}
+            className="no-print sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur"
+          >
+            <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-5 py-3">
+              <ol className="flex min-w-0 flex-1 gap-2 overflow-x-auto">
               {STEPS.map((step, index) => (
                 <li key={step}>
                   <button
@@ -478,7 +494,16 @@ export default function App({ joinCode }: { joinCode?: string }) {
                   </button>
                 </li>
               ))}
-            </ol>
+              </ol>
+              <SaveStatus copy={copy} status={saveStatus} canEdit={canEdit} onSave={() => void persist()} />
+            </div>
+            {loadNotice && (
+              <div data-testid="loaded-bar" className="bg-ink text-white">
+                <p className="mx-auto max-w-[1440px] px-5 py-3 text-xl font-medium">
+                  {loadedNoticeText(copy, state.lang, loadNotice)}
+                </p>
+              </div>
+            )}
           </nav>
           <main className="no-print mx-auto max-w-[1440px] px-5 py-6">
             <div className={!canEdit && state.step !== "export" ? "pointer-events-none select-none opacity-80" : undefined}>
@@ -491,7 +516,11 @@ export default function App({ joinCode }: { joinCode?: string }) {
                   onAdd={addGuests}
                   onUpdate={updateGuest}
                   onDelete={(id) => update((current) => withPlan(current, { guests: current.guests.filter((guest) => guest.id !== id) }))}
-                  onClear={() => update((current) => withPlan(current, { guests: [], trash: [], assignments: {} }))}
+                  onClear={() => {
+                    setLoadNotice(null);
+                    update((current) => withPlan(current, { guests: [], trash: [], assignments: {} }));
+                  }}
+                  onNotice={setLoadNotice}
                 />
               )}
               {state.step === "priority" && (
@@ -557,6 +586,36 @@ export default function App({ joinCode }: { joinCode?: string }) {
         </>
       )}
       <PrintSheet preview={!viewOnly && state.step === "export"} state={state} copy={copy} />
+      {!viewOnly && state.step === "export" && canEdit && (
+        <div className="no-print mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-5 pt-2 pb-8">
+          <button
+            type="button"
+            data-testid="finish-editing"
+            className={primaryButton}
+            onClick={() => {
+              void (async () => {
+                const result = await postProject<ProjectDetail>(code, readLockToken(code), { action: "finish" });
+                if (!result.ok || !result.data) {
+                  setFinishNote(explain(result.error, result.holder));
+                  return;
+                }
+                writeLockToken(code, "");
+                applyDetail(result.data, false);
+                setMine(false);
+                setFinishNote("");
+              })();
+            }}
+          >
+            {copy.finishEditing}
+          </button>
+          <p className="text-base">{copy.finishHint}</p>
+          {finishNote && (
+            <p role="status" data-testid="finish-note" className="text-base text-warn">
+              {finishNote}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -565,8 +624,7 @@ function Header({ copy }: { copy: Copy }) {
   return (
     <header className="no-print border-b border-line bg-card">
       <div className="mx-auto max-w-[1440px] px-5 py-5">
-        <p className="text-sm font-medium tracking-[0.18em] text-accent">{copy.kicker}</p>
-        <h1 className="mt-1 text-4xl font-semibold tracking-tight">{copy.title}</h1>
+        <h1 className="text-4xl font-semibold tracking-tight">{copy.title}</h1>
       </div>
     </header>
   );
@@ -649,6 +707,38 @@ function LangButton({
     >
       {children}
     </button>
+  );
+}
+
+function SaveStatus({
+  copy,
+  status,
+  canEdit,
+  onSave,
+}: {
+  copy: Copy;
+  status: "idle" | "saving" | "saved" | "failed" | "lost";
+  canEdit: boolean;
+  onSave: () => void;
+}) {
+  if (status === "idle") return null;
+  if (status === "failed" && canEdit) {
+    return (
+      <div className="flex shrink-0 items-center gap-2">
+        <p role="status" data-testid="save-status" className="text-base whitespace-nowrap text-warn">
+          {copy.saveFailed}
+        </p>
+        <button type="button" data-testid="save-project" className={primaryButton} onClick={onSave}>
+          {copy.saveProject}
+        </button>
+      </div>
+    );
+  }
+  const text = status === "saving" ? copy.saving : status === "saved" ? copy.saved : status === "failed" ? copy.saveFailed : copy.lockLost;
+  return (
+    <p role="status" data-testid="save-status" className="shrink-0 text-base whitespace-nowrap">
+      {text}
+    </p>
   );
 }
 

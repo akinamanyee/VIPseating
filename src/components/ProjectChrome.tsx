@@ -19,11 +19,8 @@ interface ProjectChromeProps {
   completedAt: string | null;
   purgeAt: string | null;
   ownerCode: string;
-  saveStatus: "idle" | "saving" | "saved" | "failed" | "lost";
   onName: (name: string) => void;
-  onSave: () => void;
   onStart: (name: string) => Promise<string>;
-  onFinish: () => Promise<string>;
   onTakeOver: (name: string, ownerCode: string) => Promise<string>;
   onRotate: (confirm: string) => Promise<string>;
   onDelete: (confirm: string) => Promise<string>;
@@ -33,7 +30,7 @@ interface ProjectChromeProps {
 }
 
 export function ProjectChrome(props: ProjectChromeProps) {
-  const { copy, lang, code, mine, narrow, lockName, purgeAt, completedAt, completedBy, ownerCode, saveStatus, events } = props;
+  const { copy, lang, code, mine, narrow, lockName, purgeAt, completedAt, completedBy, ownerCode, events } = props;
   const [takeoverCode, setTakeoverCode] = useState("");
   const [origin, setOrigin] = useState("");
   const [editorName, setEditorName] = useState("");
@@ -46,7 +43,6 @@ export function ProjectChrome(props: ProjectChromeProps) {
   }, []);
 
   const link = `${origin}/join/${code}`;
-  const status = saveStatus === "saving" ? copy.saving : saveStatus === "saved" ? copy.saved : saveStatus === "failed" ? copy.saveFailed : saveStatus === "lost" ? copy.lockLost : "";
 
   return (
     <section className="no-print border-b border-line bg-card" data-testid="project-chrome">
@@ -69,55 +65,37 @@ export function ProjectChrome(props: ProjectChromeProps) {
         <p data-testid="lock-status">
           {mine ? copy.youAreEditing : lockName ? format(copy.someoneEditing, { name: lockName }) : narrow ? copy.viewOnly : copy.nobodyEditing}
         </p>
-        {status && (
-          <p role="status" data-testid="save-status">
-            {status}
-          </p>
+        {!narrow && !mine && !lockName && (
+          <NameAction
+            copy={copy}
+            testId="start-editing"
+            label={copy.startEditing}
+            name={editorName}
+            onName={setEditorName}
+            onSubmit={async () => setNote(await props.onStart(editorName))}
+          />
         )}
-        <div className="flex flex-wrap gap-2">
-          {props.canEdit && (
-            <button type="button" data-testid="save-project" className={primaryButton} onClick={props.onSave}>
-              {copy.saveProject}
+        {!narrow && !mine && Boolean(lockName) && (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void props.onTakeOver(editorName, takeoverCode || ownerCode).then(setNote);
+            }}
+          >
+            <label className="text-sm text-muted">
+              {copy.editorName}
+              <input data-testid="editor-name" className={fieldClass} value={editorName} onChange={(event) => setEditorName(event.target.value)} />
+            </label>
+            <label className="text-sm text-muted">
+              {copy.ownerCodeLabel}
+              <input data-testid="takeover-owner" className={fieldClass} value={takeoverCode || ownerCode} onChange={(event) => setTakeoverCode(event.target.value)} autoCapitalize="characters" />
+            </label>
+            <button type="submit" data-testid="take-over" className={primaryButton}>
+              {copy.takeOver}
             </button>
-          )}
-          {!narrow && !mine && !lockName && (
-            <NameAction
-              copy={copy}
-              testId="start-editing"
-              label={copy.startEditing}
-              name={editorName}
-              onName={setEditorName}
-              onSubmit={async () => setNote(await props.onStart(editorName))}
-            />
-          )}
-          {!narrow && !mine && Boolean(lockName) && (
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void props.onTakeOver(editorName, takeoverCode || ownerCode).then(setNote);
-              }}
-            >
-              <label className="text-sm text-muted">
-                {copy.editorName}
-                <input data-testid="editor-name" className={fieldClass} value={editorName} onChange={(event) => setEditorName(event.target.value)} />
-              </label>
-              <label className="text-sm text-muted">
-                {copy.ownerCodeLabel}
-                <input data-testid="takeover-owner" className={fieldClass} value={takeoverCode || ownerCode} onChange={(event) => setTakeoverCode(event.target.value)} autoCapitalize="characters" />
-              </label>
-              <button type="submit" data-testid="take-over" className={primaryButton}>
-                {copy.takeOver}
-              </button>
-            </form>
-          )}
-          {mine && (
-            <button type="button" data-testid="finish-editing" className={primaryButton} onClick={() => void props.onFinish().then(setNote)}>
-              {copy.finishEditing}
-            </button>
-          )}
-        </div>
-        {mine && <p className="text-sm text-muted">{copy.finishHint}</p>}
+          </form>
+        )}
         {note && (
           <p role="status" data-testid="chrome-note">
             {note}

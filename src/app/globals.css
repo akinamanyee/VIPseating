@@ -37,6 +37,23 @@ body {
   display: block;
 }
 
+.print-sheet .print-seat {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 0.125rem;
+  padding-right: 0.125rem;
+}
+
+.print-sheet [data-name-script="en"] {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.05;
+}
+
+.print-sheet [data-name-script="en"][data-en-long="true"] {
+  font-size: 8px;
+}
+
 .stage-bar {
   display: flex;
   align-items: center;

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { format, seatLabel, seatNumberLabel, type Copy } from "../i18n";
 import { SeatName } from "../seatName";
-import { displayRowIndexes, guestFieldLabel, guestMatches, isCenterSeat, neutralSeat, swatchForRow } from "../plan";
+import { displayRowIndexes, guestMatches, isCenterSeat, neutralSeat, swatchForRow } from "../plan";
 import { parseSeatKey, seatKey, type Assignments, type FloorPlan, type Guest, type Lang, type RowTier } from "../types";
 
 type GridMode = "edit" | "view" | "print";
@@ -119,11 +119,20 @@ export function SeatingGrid({
       data-testid={mode === "print" ? "print-grid" : "seating-grid"}
       aria-label={copy.diagram}
     >
-      <div className={mode === "print" ? "w-full" : "overflow-x-auto pb-2"}>
+      {mode !== "print" && floor.stage === "front" && <StageBar label={copy.stage} />}
+      {mode !== "print" && headerSeats && headerSeats.length > 0 && (
+        <div className={floor.stage === "front" ? "mt-4" : undefined}>
+          <ColumnHeaders seats={headerSeats} copy={copy} interactive />
+        </div>
+      )}
+      <div
+        className={mode === "print" ? "w-full" : "overflow-x-auto pb-2"}
+        {...(mode === "print" ? {} : { "data-seat-scroller": "" })}
+      >
         <div className={mode === "print" ? "w-full" : "w-max min-w-full"}>
-          {floor.stage === "front" && <StageBar label={copy.stage} />}
-          <div className={floor.stage === "front" ? "mt-4" : ""}>
-            {headerSeats && headerSeats.length > 0 && <ColumnHeaders seats={headerSeats} copy={copy} />}
+          {mode === "print" && floor.stage === "front" && <StageBar label={copy.stage} />}
+          <div className={mode === "print" && floor.stage === "front" ? "mt-4" : ""}>
+            {mode === "print" && headerSeats && headerSeats.length > 0 && <ColumnHeaders seats={headerSeats} copy={copy} />}
             {order.map((rowIndex) => {
               const row = floor.rows[rowIndex];
               const rowNumber = rowIndex + 1;
@@ -194,7 +203,8 @@ export function SeatingGrid({
                               <div
                                 key={id}
                                 className={cx(
-                                  "print-seat flex min-h-24 flex-col rounded-xl border px-2.5 py-2",
+                                  "print-seat flex min-h-24 flex-col rounded-xl border py-2",
+                                  mode === "print" ? "min-w-0 overflow-hidden px-0.5" : "px-2.5",
                                   mode === "edit" && guest && "cursor-grab",
                                   outline,
                                 )}
@@ -237,7 +247,7 @@ export function SeatingGrid({
                                 )}
                                 {guest ? (
                                   <>
-                                    <SeatName name={guest.name} />
+                                    <SeatName name={guest.name} layout={mode === "print" ? "print" : "place"} />
                                     {mode === "edit" && onUnseat && (
                                       <button
                                         type="button"
@@ -270,13 +280,18 @@ export function SeatingGrid({
               );
             })}
           </div>
-          {floor.stage === "back" && (
+          {mode === "print" && floor.stage === "back" && (
             <div className="mt-4">
               <StageBar label={copy.stage} />
             </div>
           )}
         </div>
       </div>
+      {mode !== "print" && floor.stage === "back" && (
+        <div className="mt-4">
+          <StageBar label={copy.stage} />
+        </div>
+      )}
       {tip &&
         createPortal(
           <div
@@ -299,25 +314,19 @@ function TipBody({ guest, seatId, copy, lang }: { guest: Guest; seatId: string; 
     <>
       <p className="text-base font-semibold">{guest.name}</p>
       {parsed && <p className="text-sm text-muted">{seatLabel(lang, parsed.row, parsed.column, parsed.seat)}</p>}
-      <p className="mt-2 text-sm text-muted">{guestFieldLabel(guest, "title", copy.titleField)}</p>
+      <p className="mt-2 text-sm text-muted">{copy.titleField}</p>
       <p className="text-lg" data-testid="tooltip-title">
         {guest.title || copy.none}
       </p>
-      <p className="mt-2 text-sm text-muted">{guestFieldLabel(guest, "company", copy.company)}</p>
+      <p className="mt-2 text-sm text-muted">{copy.company}</p>
       <p className="text-lg" data-testid="tooltip-company">
         {guest.company || copy.none}
       </p>
-      {guest.extras.map((extra, index) => (
-        <div key={`${extra.header}:${index}`} className="mt-2">
-          <p className="text-sm text-muted">{extra.header}</p>
-          <p className="text-lg">{extra.value || copy.none}</p>
-        </div>
-      ))}
     </>
   );
 }
 
-function ColumnHeaders({ seats, copy }: { seats: number[]; copy: Copy }) {
+function ColumnHeaders({ seats, copy, interactive = false }: { seats: number[]; copy: Copy; interactive?: boolean }) {
   return (
     <div className="mb-2 flex items-end gap-2" data-testid="column-headers">
       <div className="w-24 shrink-0" />
@@ -328,6 +337,7 @@ function ColumnHeaders({ seats, copy }: { seats: number[]; copy: Copy }) {
             <div
               data-testid="column-label"
               data-column={columnIndex + 1}
+              {...(interactive ? { "data-column-target": String(columnIndex + 1) } : {})}
               className="min-w-0 text-center text-lg text-ink"
               style={{ flex: `${seatCount} 1 0%` }}
             >

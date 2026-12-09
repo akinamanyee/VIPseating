@@ -1,9 +1,7 @@
 import type { Lang, Priority } from "./types";
 
 const zh = {
-  title: "貴賓座席編排",
-  subtitle: "左手邊是嘉賓名單，右手邊是座位。請你親手安排，程式不會自動排序。",
-  kicker: "劇場禮賓",
+  title: "貴賓座席編排 (研討會)",
   language: "語言",
   langZh: "中文",
   langEn: "EN",
@@ -22,7 +20,7 @@ const zh = {
   back: "上一步",
   emptyTitle: "尚未有嘉賓",
   emptyBody: "請匯入 Excel（.xlsx）或貼上名單，或手動新增。程式不會預先加入任何嘉賓。",
-  importLead: "欄位可以是姓名、職銜、機構，或 Name、Title、Company，次序不限。差一兩個字母仍會對上，原本的欄位名稱會保留。對不上的欄位也會留下。",
+  importLead: "欄位可以是姓名、職銜、機構，或 Name、Title、Company，次序不限。差一兩個字母仍會對上。",
   pasteLabel: "貼上名單",
   pastePlaceholder: "第一行可為欄位名稱，其餘每行一位嘉賓。以 Tab 或逗號分隔。",
   pasteAction: "匯入貼上的名單",
@@ -34,8 +32,9 @@ const zh = {
   company: "機構",
   addGuest: "新增嘉賓",
   nameRequired: "請填寫姓名。",
-  imported: "已匯入 {count} 位嘉賓。",
-  importedSkipped: "已匯入 {count} 位嘉賓，略過 {skipped} 行（沒有姓名）。",
+  imported: "已載入 {count} 位嘉賓。",
+  importedSkipped: "已載入 {count} 位嘉賓，略過 {skipped} 行（沒有姓名）。",
+  skippedColumns: "略過了：{columns}。只用姓名、職銜、機構。",
   importEmpty: "沒有可匯入的嘉賓。請檢查是否有「姓名」或 Name 欄。",
   importNoName: "找不到「姓名」或 Name 欄。請使用：姓名／職銜／機構，或 Name／Title／Company。",
   importFailed: "無法讀取這個檔案。請使用 .xlsx，第一列為欄位名稱。",
@@ -149,7 +148,7 @@ const zh = {
   editorName: "你的名字",
   editorNameRequired: "請填寫名字。完成編輯時會顯示這個名字。",
   finishEditing: "編輯完成",
-  finishHint: "完成後才可讓下一個人編輯。若離開而沒有按完成，30 分鐘沒有儲存後會自動放開，但不會記成已完成。這不會刪除項目。",
+  finishHint: "交棒給下一個人。計劃會留下。",
   takeOver: "接手編輯",
   youAreEditing: "你正在編輯。",
   someoneEditing: "{name} 正在編輯。你可以查看和匯出，不能儲存。",
@@ -174,9 +173,9 @@ const zh = {
   localOffer: "此瀏覽器仍有一份舊計劃。",
   saveLocal: "將此瀏覽器的計劃存成項目",
   dismissLocal: "略過",
-  templateButton: "空白名單",
-  templateHint: "範例一行（陳大文）不是嘉賓。匯入前請刪去；若留在檔案裡，匯入時會當成一位嘉賓。沒有稱呼欄，也沒有 JP、BBS 等勳銜欄。",
-  templateSheetNote: "請填寫姓名、職銜和機構。不要填稱呼（先生、女士、太太），也不要填勳銜（例如 JP、BBS）。範例一行不是嘉賓，匯入前請刪去。",
+  columnRule: "只需三欄：姓名、職銜、機構。不要填稱呼，不要填勳銜（JP、MH）。",
+  templateButton: "下載空白表格",
+  templateHint: "範例一行（陳大文）不是嘉賓。匯入前請刪去；若留在檔案裡，匯入時會當成一位嘉賓。",
   templateExampleName: "陳大文",
   templateExampleTitle: "禮賓處處長",
   templateExampleCompany: "禮賓處",
@@ -189,9 +188,7 @@ const zh = {
 type Shape<T> = T extends string ? string : { [K in keyof T]: Shape<T[K]> };
 
 const en = {
-  title: "VIP seating planner",
-  subtitle: "Guest list on the left, seats on the right. You place every guest by hand. Nothing is ranked automatically.",
-  kicker: "Theatre protocol",
+  title: "VIP seating planner (seminar)",
   language: "Language",
   langZh: "中文",
   langEn: "EN",
@@ -210,7 +207,7 @@ const en = {
   back: "Back",
   emptyTitle: "No guests yet",
   emptyBody: "Import an Excel file (.xlsx) or paste a list, or add a guest. This app does not add sample people.",
-  importLead: "Columns can be Name, Title, and Company, or 姓名, 職銜, and 機構, in any order. One or two wrong letters still map, and the original header stays visible. A column that matches nothing is kept.",
+  importLead: "Columns can be Name, Title, and Company, or 姓名, 職銜, and 機構, in any order. One or two wrong letters still map.",
   pasteLabel: "Paste a list",
   pastePlaceholder: "The first row can be the column names. One guest per line, separated by tabs or commas.",
   pasteAction: "Import pasted list",
@@ -222,8 +219,9 @@ const en = {
   company: "Company",
   addGuest: "Add guest",
   nameRequired: "Enter a name.",
-  imported: "Imported {count} guests.",
-  importedSkipped: "Imported {count} guests. Skipped {skipped} rows with no name.",
+  imported: "Loaded {count} guests.",
+  importedSkipped: "Loaded {count} guests. Skipped {skipped} rows with no name.",
+  skippedColumns: "Skipped: {columns}. Only name, title, and company are used.",
   importEmpty: "No guests to import. Include a Name or 姓名 column.",
   importNoName: "No Name or 姓名 column was found. Use Name / Title / Company or 姓名 / 職銜 / 機構.",
   importFailed: "This file could not be read. Use an .xlsx file with a header row.",
@@ -337,7 +335,7 @@ const en = {
   editorName: "Your name",
   editorNameRequired: "Type your name. Finished editing shows this name.",
   finishEditing: "Finished editing",
-  finishHint: "Finished hands the project to the next person. If you leave without it, the lock frees after 30 minutes with no save, and that is not marked finished. Nothing is deleted.",
+  finishHint: "Hand it to the next person. The plan stays.",
   takeOver: "Take over editing",
   youAreEditing: "You are editing.",
   someoneEditing: "{name} is editing. You can look and export. You cannot save.",
@@ -362,9 +360,9 @@ const en = {
   localOffer: "This browser still has an older plan.",
   saveLocal: "Save this browser’s plan as a project",
   dismissLocal: "Not now",
-  templateButton: "Blank guest list",
-  templateHint: "The example row (陳大文) is not a guest. Delete it before you import. If you leave it in the file, import treats it as a guest. There is no salutation column and no honours column such as JP or BBS.",
-  templateSheetNote: "Enter the name, the post, and the organisation. Do not add a salutation (Mr, Mrs, Ms) and do not add honours such as JP or BBS. The example row is not a guest. Delete it before you import.",
+  columnRule: "Three columns only: name, title, and company. Do not enter a salutation, and do not enter honours (JP, MH).",
+  templateButton: "Download blank form",
+  templateHint: "The example row (陳大文) is not a guest. Delete it before you import. If you leave it in the file, import treats it as a guest.",
   templateExampleName: "陳大文",
   templateExampleTitle: "禮賓處處長",
   templateExampleCompany: "禮賓處",
@@ -382,6 +380,28 @@ export function getCopy(lang: Lang): Copy {
 
 export function format(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ""));
+}
+
+export interface LoadNotice {
+  count: number;
+  skipped: number;
+  truncated: boolean;
+  skippedColumns: string[];
+}
+
+/** One sign for a list that just loaded. Unused columns are named in the same sentence. */
+export function loadedNoticeText(copy: Copy, lang: Lang, notice: LoadNotice): string {
+  const base =
+    notice.skipped > 0
+      ? format(copy.importedSkipped, { count: notice.count, skipped: notice.skipped })
+      : format(copy.imported, { count: notice.count });
+  const parts = [base];
+  if (notice.truncated) parts.push(format(copy.truncated, { count: notice.count }));
+  if (notice.skippedColumns.length > 0) {
+    const columns = lang === "zh" ? notice.skippedColumns.join("、") : notice.skippedColumns.join(", ");
+    parts.push(format(copy.skippedColumns, { columns }));
+  }
+  return lang === "zh" ? parts.join("") : parts.join(" ");
 }
 
 export function seatLabel(lang: Lang, row: number, column: number, seat: number): string {

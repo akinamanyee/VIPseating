@@ -19,7 +19,7 @@ const HEADERS = ["姓名", "職銜", "機構"] as const;
 
 export function guestListTemplate(copy: Copy, lang: Lang): GuestListTemplate {
   return {
-    fileName: lang === "zh" ? "空白名單.xlsx" : "guest-list.xlsx",
+    fileName: lang === "zh" ? "空白表格.xlsx" : "blank-form.xlsx",
     sheetName: lang === "zh" ? "名單" : "Guest list",
     example: {
       name: copy.templateExampleName,
@@ -27,7 +27,7 @@ export function guestListTemplate(copy: Copy, lang: Lang): GuestListTemplate {
       company: copy.templateExampleCompany,
     },
     rows: [
-      [{ value: copy.templateSheetNote, columnSpan: 3, wrap: true }, null, null],
+      [{ value: copy.columnRule, columnSpan: 3, wrap: true }, null, null],
       HEADERS.map((header) => ({ value: header, fontWeight: "bold" as const })),
       [
         { value: copy.templateExampleName },

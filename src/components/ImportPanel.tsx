@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fieldClass, primaryButton, secondaryButton } from "../cx";
-import { format, type Copy } from "../i18n";
+import { type Copy, type LoadNotice } from "../i18n";
 import { downloadGuestTemplate } from "../guestTemplate";
 import { guestsFromPaste, guestsFromXlsx, type ImportResult } from "../importGuests";
 import type { GuestPatch } from "../plan";
@@ -17,9 +17,10 @@ interface ImportPanelProps {
   onUpdate: (id: string, patch: GuestPatch) => void;
   onDelete: (id: string) => void;
   onClear: () => void;
+  onNotice: (notice: LoadNotice) => void;
 }
 
-export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, onDelete, onClear }: ImportPanelProps) {
+export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, onDelete, onClear, onNotice }: ImportPanelProps) {
   const [paste, setPaste] = useState("");
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState({ name: "", title: "", company: "" });
@@ -36,12 +37,13 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
       return;
     }
     onAdd(result.guests);
-    const base =
-      result.skipped > 0
-        ? format(copy.importedSkipped, { count: result.guests.length, skipped: result.skipped })
-        : format(copy.imported, { count: result.guests.length });
-    const extra = result.truncated ? ` ${format(copy.truncated, { count: result.guests.length })}` : "";
-    setMessage({ tone: "ok", text: `${base}${extra}` });
+    onNotice({
+      count: result.guests.length,
+      skipped: result.skipped,
+      truncated: result.truncated,
+      skippedColumns: result.skippedColumns,
+    });
+    setMessage(null);
   };
 
   return (
@@ -86,14 +88,17 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
           </button>
         </section>
         <section className="rounded-2xl border border-line bg-card p-4">
-          <h2 className="text-base font-medium">{copy.fileAction}</h2>
-          <p className="mt-1 text-sm text-muted">{copy.fileHint}</p>
+          <p className="text-lg" data-testid="column-rule">
+            {copy.columnRule}
+          </p>
           <button type="button" data-testid="blank-guest-list" className={`${secondaryButton} mt-3`} onClick={() => void downloadGuestTemplate(copy, lang)}>
             {copy.templateButton}
           </button>
           <p className="mt-2 text-sm text-muted" data-testid="template-hint">
             {copy.templateHint}
           </p>
+          <h2 className="mt-4 text-base font-medium">{copy.fileAction}</h2>
+          <p className="mt-1 text-sm text-muted">{copy.fileHint}</p>
           <label className={`${secondaryButton} mt-3 cursor-pointer`}>
             {copy.fileAction}
             <input
@@ -131,7 +136,7 @@ export function ImportPanel({ guests, assignments, copy, lang, onAdd, onUpdate, 
               }
               onAdd([blankGuest(draft)]);
               setDraft({ name: "", title: "", company: "" });
-              setMessage({ tone: "ok", text: format(copy.imported, { count: 1 }) });
+              setMessage(null);
             }}
           >
             <h2 className="text-base font-medium">{copy.addLegend}</h2>

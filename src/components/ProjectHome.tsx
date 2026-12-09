@@ -116,7 +116,10 @@ export function ProjectHome({
         </form>
       </div>
       <div className="mt-4">
-        <button type="button" data-testid="blank-guest-list" className={secondaryButton} onClick={() => void downloadGuestTemplate(copy, lang)}>
+        <p className="text-lg" data-testid="column-rule">
+          {copy.columnRule}
+        </p>
+        <button type="button" data-testid="blank-guest-list" className={`${secondaryButton} mt-3`} onClick={() => void downloadGuestTemplate(copy, lang)}>
           {copy.templateButton}
         </button>
         <p className="mt-2 text-sm text-muted" data-testid="template-hint">

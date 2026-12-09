@@ -1,7 +1,7 @@
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cx, fieldClass } from "../cx";
 import { format, priorityLabel, type Copy } from "../i18n";
-import { filterGuests, guestFieldLabel, guestMatches, placeListOrder, unseatedGuestCount, type GuestPatch, type PriorityFilter } from "../plan";
+import { filterGuests, guestMatches, placeListOrder, unseatedGuestCount, type GuestPatch, type PriorityFilter } from "../plan";
 import { PRIORITIES, type Assignments, type Guest, type Lang } from "../types";
 import { findSeatLabel } from "./SeatingGrid";
 
@@ -121,56 +121,33 @@ export function GuestList({
                   {mode === "import" ? (
                       <div className="space-y-2">
                         <BlurField
-                          label={guestFieldLabel(guest, "name", copy.name)}
+                          label={copy.name}
                           value={guest.name}
                           onCommit={(name) => onUpdate(guest.id, { name })}
                         />
                         <BlurField
-                          label={guestFieldLabel(guest, "title", copy.titleField)}
+                          label={copy.titleField}
                           value={guest.title}
                           allowEmpty
                           onCommit={(title) => onUpdate(guest.id, { title })}
                         />
                         <BlurField
-                          label={guestFieldLabel(guest, "company", copy.company)}
+                          label={copy.company}
                           value={guest.company}
                           allowEmpty
                           onCommit={(company) => onUpdate(guest.id, { company })}
                         />
-                        {guest.extras.map((extra, index) => (
-                          <BlurField
-                            key={`${extra.header}:${index}`}
-                            label={extra.header}
-                            value={extra.value}
-                            allowEmpty
-                            testId="guest-extra"
-                            onCommit={(value) =>
-                              onUpdate(guest.id, {
-                                extras: guest.extras.map((item, itemIndex) =>
-                                  itemIndex === index ? { ...item, value } : item,
-                                ),
-                              })
-                            }
-                          />
-                        ))}
                       </div>
                   ) : (
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
                         <h3 className="text-xl font-semibold leading-snug">{guest.name}</h3>
                         <p className="mt-1 text-base">
-                          <span className="text-muted">{guestFieldLabel(guest, "title", copy.titleField)}</span>{" "}
-                          {guest.title || copy.none}
+                          <span className="text-muted">{copy.titleField}</span> {guest.title || copy.none}
                         </p>
                         <p className="text-base">
-                          <span className="text-muted">{guestFieldLabel(guest, "company", copy.company)}</span>{" "}
-                          {guest.company || copy.none}
+                          <span className="text-muted">{copy.company}</span> {guest.company || copy.none}
                         </p>
-                        {guest.extras.map((extra, index) => (
-                          <p key={`${extra.header}:${index}`} className="text-base" data-testid="guest-extra">
-                            <span className="text-muted">{extra.header}</span> {extra.value || copy.none}
-                          </p>
-                        ))}
                       </div>
                       {mode === "place" && onTrash && (
                         <button

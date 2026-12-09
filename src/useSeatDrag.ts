@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { columnScrollDelta, edgeScrollStep } from "./seatScroll";
 
 interface PendingDrag {
   guestId: string;
@@ -44,6 +45,25 @@ export function useSeatDrag(
   useLayoutEffect(() => {
     if (!enabled) return;
 
+    let frame = 0;
+    const stopScroll = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    const loop = () => {
+      const drag = pending.current;
+      if (!drag?.active) {
+        frame = 0;
+        return;
+      }
+      scrollSeatPane(drag.lastX, drag.lastY);
+      frame = requestAnimationFrame(loop);
+    };
+    const startScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(loop);
+    };
+
     const moveGhost = (x: number, y: number) => {
       const node = ghostRef.current;
       if (!node) return;
@@ -61,6 +81,7 @@ export function useSeatDrag(
         if (dx * dx + dy * dy < 25) return;
         drag.active = true;
         setSessionGuestId(drag.guestId);
+        startScroll();
       }
       moveGhost(event.clientX, event.clientY);
       const next = seatAt(event.clientX, event.clientY);
@@ -68,6 +89,7 @@ export function useSeatDrag(
     };
 
     const finish = (event: PointerEvent) => {
+      stopScroll();
       const drag = pending.current;
       pending.current = null;
       if (!drag?.active) {
@@ -86,6 +108,7 @@ export function useSeatDrag(
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", finish);
     return () => {
+      stopScroll();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
@@ -116,4 +139,37 @@ export function useSeatDrag(
   }, []);
 
   return { begin, sessionGuestId, overSeat, ghostRef, ignoreClick };
+}
+
+function seatScroller(): HTMLElement | null {
+  const node = document.querySelector("[data-testid='seating-grid'] [data-seat-scroller]");
+  return node instanceof HTMLElement ? node : null;
+}
+
+function columnUnderPointer(x: number, y: number): string | null {
+  const element = document.elementFromPoint(x, y);
+  const label = element?.closest("[data-column-target]");
+  if (!(label instanceof HTMLElement) || label.closest("[data-print-sheet]")) return null;
+  const column = label.getAttribute("data-column-target");
+  return column && /^\d+$/.test(column) ? column : null;
+}
+
+/** Edge of the seat pane, or a column name, moves that pane. The card stays in hand. */
+function scrollSeatPane(x: number, y: number) {
+  const scroller = seatScroller();
+  if (!scroller) return;
+  const column = columnUnderPointer(x, y);
+  if (column) {
+    const target = scroller.querySelector(`[data-testid="seat-column"][data-column="${column}"]`);
+    if (!(target instanceof HTMLElement)) return;
+    const pane = scroller.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    const delta = columnScrollDelta(box.left, box.right, pane.left, pane.right);
+    if (delta !== 0) scroller.scrollLeft += Math.max(-28, Math.min(28, delta));
+    return;
+  }
+  const pane = scroller.getBoundingClientRect();
+  if (y < pane.top || y > pane.bottom) return;
+  const step = edgeScrollStep(x, pane.left, pane.right);
+  if (step !== 0) scroller.scrollLeft += step;
 }

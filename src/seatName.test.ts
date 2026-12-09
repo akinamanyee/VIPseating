@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { englishSeatLines, seatNameParts } from "./seatName";
+import { readFileSync } from "node:fs";
+import { englishSeatLines, printEnglishIsLong, printEnglishLines, seatNameParts } from "./seatName";
 
 describe("seat name direction", () => {
   it("runs a Chinese name top to bottom as one character each", () => {
@@ -26,5 +27,20 @@ describe("seat name direction", () => {
   it("gives a long English name a second line instead of a letter stack", () => {
     expect(englishSeatLines("Christopher")).toEqual(["Christ", "opher"]);
     expect(englishSeatLines("Mary Elizabeth Anne")).toEqual(["Mary", "Elizabeth Anne"]);
+  });
+
+  it("wraps print English at the space and keeps a long word whole", () => {
+    expect(englishSeatLines("Kats YOS")).toEqual(["Kats YOS"]);
+    expect(englishSeatLines("Ser Che")).toEqual(["Ser Che"]);
+    expect(printEnglishLines("Kats YOS")).toEqual(["Kats", "YOS"]);
+    expect(printEnglishLines("Ser Che")).toEqual(["Ser", "Che"]);
+    expect(printEnglishLines("Christopher")).toEqual(["Christopher"]);
+    expect(printEnglishIsLong("Christopher")).toBe(true);
+    expect(printEnglishIsLong("Kats YOS")).toBe(false);
+    const grid = readFileSync(new URL("./components/SeatingGrid.tsx", import.meta.url), "utf8");
+    expect(grid).toContain('layout={mode === "print" ? "print" : "place"}');
+    expect(grid).toContain("minmax(0, 1fr)");
+    expect(grid).toContain('minmax(${mode === "view" ? "10rem" : "5.5rem"}, 1fr)');
+    expect(grid).toContain("min-w-0 overflow-hidden");
   });
 });
