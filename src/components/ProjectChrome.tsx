@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fieldClass, primaryButton, secondaryButton } from "../cx";
+import { placeEditorNameBox } from "../editPrompt";
 import { format, type Copy } from "../i18n";
 import { formatWhen } from "../formatWhen";
 import type { ProjectEvent } from "../projectTypes";
@@ -27,6 +28,8 @@ interface ProjectChromeProps {
   onComplete: (name: string, confirm: string) => Promise<string>;
   onUndo: (name: string, confirm: string) => Promise<string>;
   onBack: () => void;
+  /** The name box is open beside a drag or a seat change, so the header copy stays hidden. */
+  nameBoxElsewhere?: boolean;
 }
 
 export function ProjectChrome(props: ProjectChromeProps) {
@@ -65,7 +68,7 @@ export function ProjectChrome(props: ProjectChromeProps) {
         <p data-testid="lock-status">
           {mine ? copy.youAreEditing : lockName ? format(copy.someoneEditing, { name: lockName }) : narrow ? copy.viewOnly : copy.nobodyEditing}
         </p>
-        {!narrow && !mine && !lockName && (
+        {!narrow && !mine && !lockName && !props.nameBoxElsewhere && (
           <NameAction
             copy={copy}
             testId="start-editing"
@@ -242,6 +245,8 @@ function NameAction({
   name,
   onName,
   onSubmit,
+  autoFocus = false,
+  note = "",
 }: {
   copy: Copy;
   testId: string;
@@ -249,6 +254,8 @@ function NameAction({
   name: string;
   onName: (name: string) => void;
   onSubmit: () => Promise<void>;
+  autoFocus?: boolean;
+  note?: string;
 }) {
   return (
     <form
@@ -260,11 +267,57 @@ function NameAction({
     >
       <label className="text-sm text-muted">
         {copy.editorName}
-        <input data-testid="editor-name" className={fieldClass} value={name} onChange={(event) => onName(event.target.value)} />
+        <input
+          data-testid="editor-name"
+          className={fieldClass}
+          value={name}
+          autoFocus={autoFocus}
+          onChange={(event) => onName(event.target.value)}
+        />
       </label>
       <button type="submit" data-testid={testId} className={primaryButton}>
         {label}
       </button>
+      {note && (
+        <p role="status" data-testid="edit-prompt-note" className="w-full text-base text-warn">
+          {note}
+        </p>
+      )}
     </form>
+  );
+}
+
+/** The same name box, beside the drag or the seat they tried to change. */
+export function PlaceEditPrompt({
+  copy,
+  x,
+  y,
+  onStart,
+}: {
+  copy: Copy;
+  x: number;
+  y: number;
+  onStart: (name: string) => Promise<string>;
+}) {
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+  const spot = placeEditorNameBox(x, y, 320, 148, window.innerWidth, window.innerHeight);
+  return (
+    <div
+      data-testid="edit-prompt"
+      className="pointer-events-auto fixed z-[60] w-80 rounded-2xl border border-line bg-card p-3 shadow-lg"
+      style={{ left: spot.left, top: spot.top }}
+    >
+      <NameAction
+        copy={copy}
+        testId="start-editing"
+        label={copy.startEditing}
+        name={name}
+        onName={setName}
+        autoFocus
+        note={note}
+        onSubmit={async () => setNote(await onStart(name))}
+      />
+    </div>
   );
 }

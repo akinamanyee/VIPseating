@@ -8,7 +8,7 @@ import { GuestSearch } from "./components/GuestSearch";
 import { ImportPanel } from "./components/ImportPanel";
 import { PlaceStep, ViewPlan } from "./components/PlaceStep";
 import { PrintSheet } from "./components/PrintSheet";
-import { ProjectChrome } from "./components/ProjectChrome";
+import { PlaceEditPrompt, ProjectChrome } from "./components/ProjectChrome";
 import { ProjectHome } from "./components/ProjectHome";
 import { cx, primaryButton, secondaryButton } from "./cx";
 import { downloadSeatingWorkbook } from "./exportSheet";
@@ -71,6 +71,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "failed" | "lost">("idle");
   const [loadNotice, setLoadNotice] = useState<LoadNotice | null>(null);
   const [finishNote, setFinishNote] = useState("");
+  const [editAt, setEditAt] = useState<{ x: number; y: number } | null>(null);
   const stepBarRef = useRef<HTMLElement | null>(null);
   const viewOnly = useViewOnly();
   const copy = getCopy(joinCode ? state.lang : lang);
@@ -84,7 +85,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
   const dirty = useRef(false);
   const saveTimer = useRef<number | null>(null);
 
-  const applyDetail = (detail: ProjectDetail, replacePlan: boolean) => {
+  const applyDetail = (detail: ProjectDetail, replacePlan: boolean, step?: StepId) => {
     setCode(detail.code);
     setProjectName(detail.name);
     setMine(Boolean(detail.lock?.mine));
@@ -95,7 +96,7 @@ export default function App({ joinCode }: { joinCode?: string }) {
     setPurgeAt(detail.purgeAt);
     if (replacePlan) {
       const plan = sanitizeState(detail.plan);
-      setState(plan);
+      setState(step ? { ...plan, step } : plan);
       setLang(plan.lang);
       writeLang(plan.lang);
     }
@@ -342,6 +343,21 @@ export default function App({ joinCode }: { joinCode?: string }) {
     );
   }
 
+  const beginEditing = async (name: string, stayOnPlace = false) => {
+    if (!name.trim()) return copy.editorNameRequired;
+    const result = await postProject<{ token: string; project: ProjectDetail }>(code, readLockToken(code), { action: "lock", name });
+    if (!result.ok || !result.data?.project || !result.data.token) return explain(result.error, result.holder);
+    writeLockToken(code, result.data.token);
+    writeEditorName(name.trim());
+    applyDetail(result.data.project, true, stayOnPlace ? "place" : undefined);
+    return "";
+  };
+
+  const askToEdit = (x: number, y: number) => {
+    if (mine || viewOnly || lockName) return;
+    setEditAt((current) => current ?? { x, y });
+  };
+
   const chrome = (
     <ProjectChrome
       copy={copy}
@@ -361,15 +377,8 @@ export default function App({ joinCode }: { joinCode?: string }) {
         setProjectName(name);
         scheduleSave();
       }}
-      onStart={async (name) => {
-        if (!name.trim()) return copy.editorNameRequired;
-        const result = await postProject<{ token: string; project: ProjectDetail }>(code, readLockToken(code), { action: "lock", name });
-        if (!result.ok || !result.data?.project || !result.data.token) return explain(result.error, result.holder);
-        writeLockToken(code, result.data.token);
-        writeEditorName(name.trim());
-        applyDetail(result.data.project, true);
-        return "";
-      }}
+      onStart={(name) => beginEditing(name)}
+      nameBoxElsewhere={Boolean(editAt) && state.step === "place" && !mine && !lockName}
       onTakeOver={async (name, owner) => {
         if (!name.trim()) return copy.editorNameRequired;
         const result = await postProject<{ token: string; project: ProjectDetail }>(code, "", { action: "takeover", name, owner });
@@ -552,6 +561,8 @@ export default function App({ joinCode }: { joinCode?: string }) {
                   onUpdate={updateGuest}
                   onAdd={addGuests}
                   editing={canEdit}
+                  someoneHoldsLock={Boolean(lockName) && !mine}
+                  onAskToEdit={askToEdit}
                 />
               )}
               {state.step === "export" && (
@@ -585,6 +596,9 @@ export default function App({ joinCode }: { joinCode?: string }) {
             </div>
           </main>
         </>
+      )}
+      {editAt && state.step === "place" && !canEdit && !lockName && !viewOnly && (
+        <PlaceEditPrompt copy={copy} x={editAt.x} y={editAt.y} onStart={(name) => beginEditing(name, true)} />
       )}
       <PrintSheet preview={!viewOnly && state.step === "export"} state={state} copy={copy} />
       {!viewOnly && state.step === "export" && canEdit && (

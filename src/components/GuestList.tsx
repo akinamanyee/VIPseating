@@ -15,7 +15,7 @@ interface GuestListProps {
   draggingGuestId?: string | null;
   onUpdate: (id: string, patch: GuestPatch) => void;
   onDelete?: (id: string) => void;
-  onUnseat?: (id: string) => void;
+  onUnseat?: (id: string, point?: { x: number; y: number }) => void;
   onTrash?: (id: string) => void;
   onDragStart?: (event: ReactPointerEvent, guestId: string) => void;
 }
@@ -206,7 +206,7 @@ export function GuestList({
                       data-no-drag
                       className="mt-2 text-sm font-medium text-accent underline-offset-2 hover:underline"
                       onPointerDown={(event) => event.stopPropagation()}
-                      onClick={() => onUnseat(guest.id)}
+                      onClick={(event) => onUnseat(guest.id, { x: event.clientX, y: event.clientY })}
                     >
                       {copy.unseat}
                     </button>

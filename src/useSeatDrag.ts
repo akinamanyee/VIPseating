@@ -13,6 +13,7 @@ interface PendingDrag {
 export function useSeatDrag(
   enabled: boolean,
   onDrop: (guestId: string, seatId: string) => void,
+  onBlocked?: (x: number, y: number) => void,
 ): {
   begin: (event: ReactPointerEvent, guestId: string) => void;
   sessionGuestId: string | null;
@@ -22,6 +23,10 @@ export function useSeatDrag(
 } {
   const onDropRef = useRef(onDrop);
   onDropRef.current = onDrop;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const onBlockedRef = useRef(onBlocked);
+  onBlockedRef.current = onBlocked;
   const pending = useRef<PendingDrag | null>(null);
   const suppressClick = useRef(false);
   const ghostRef = useRef<HTMLDivElement | null>(null);
@@ -43,7 +48,7 @@ export function useSeatDrag(
   });
 
   useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!enabled && !onBlocked) return;
 
     let frame = 0;
     const stopScroll = () => {
@@ -79,10 +84,18 @@ export function useSeatDrag(
         const dx = event.clientX - drag.startX;
         const dy = event.clientY - drag.startY;
         if (dx * dx + dy * dy < 25) return;
+        if (!enabledRef.current) {
+          suppressClick.current = true;
+          pending.current = null;
+          window.getSelection()?.removeAllRanges();
+          onBlockedRef.current?.(event.clientX, event.clientY);
+          return;
+        }
         drag.active = true;
         setSessionGuestId(drag.guestId);
         startScroll();
       }
+      if (!enabledRef.current) return;
       moveGhost(event.clientX, event.clientY);
       const next = seatAt(event.clientX, event.clientY);
       setOverSeat((current) => (current === next ? current : next));
@@ -109,19 +122,22 @@ export function useSeatDrag(
     window.addEventListener("pointercancel", finish);
     return () => {
       stopScroll();
+      pending.current = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
     };
-  }, [enabled]);
+  }, [enabled, Boolean(onBlocked)]);
 
   const begin = useCallback((event: ReactPointerEvent, guestId: string) => {
-    if (!enabled || event.button !== 0) return;
+    if (event.button !== 0) return;
+    const asking = !enabledRef.current && Boolean(onBlockedRef.current);
+    if (!enabledRef.current && !asking) return;
     const target = event.target;
     if (target instanceof Element && target.closest("input, textarea, select, button, a, [data-no-drag]")) {
       return;
     }
-    event.preventDefault();
+    if (enabledRef.current) event.preventDefault();
     pending.current = {
       guestId,
       startX: event.clientX,
@@ -130,7 +146,7 @@ export function useSeatDrag(
       lastY: event.clientY,
       active: false,
     };
-  }, [enabled]);
+  }, []);
 
   const ignoreClick = useCallback(() => {
     if (!suppressClick.current) return false;

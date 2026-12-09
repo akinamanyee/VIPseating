@@ -26,7 +26,7 @@ interface SeatingGridProps {
   overSeat?: string | null;
   draggingGuestId?: string | null;
   onSeatPointerDown?: (event: ReactPointerEvent, guestId: string) => void;
-  onUnseat?: (guestId: string) => void;
+  onUnseat?: (guestId: string, point?: { x: number; y: number }) => void;
   ignoreClick?: () => boolean;
   /** On-screen export seats use the print layout and still open the Place card. Paper does not. */
   screenHover?: boolean;
@@ -266,7 +266,7 @@ export function SeatingGrid({
                                         onPointerDown={(event) => event.stopPropagation()}
                                         onClick={(event) => {
                                           event.stopPropagation();
-                                          onUnseat(guest.id);
+                                          onUnseat(guest.id, { x: event.clientX, y: event.clientY });
                                         }}
                                       >
                                         {copy.unseat}

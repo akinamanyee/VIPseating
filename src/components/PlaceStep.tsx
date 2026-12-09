@@ -3,6 +3,7 @@ import { fieldClass, primaryButton, secondaryButton } from "../cx";
 import type { Copy } from "../i18n";
 import type { GuestPatch } from "../plan";
 import { blankGuest, type Assignments, type FloorPlan, type Guest, type Lang } from "../types";
+import { shouldAskToEdit } from "../editPrompt";
 import { useSeatDrag } from "../useSeatDrag";
 import { GuestSearch } from "./GuestSearch";
 import { EmptyState, GuestList } from "./GuestList";
@@ -23,6 +24,10 @@ interface PlaceStepProps {
   onAdd: (guests: Guest[]) => void;
   /** False when she is only looking. The scroll panes and the seat card still work. */
   editing: boolean;
+  /** Someone else holds the lock. A change does not ask for a name. */
+  someoneHoldsLock?: boolean;
+  /** The lock is free. A drag or a seat change shows the name box at this point. */
+  onAskToEdit?: (x: number, y: number) => void;
 }
 
 export function PlaceStep({
@@ -39,13 +44,26 @@ export function PlaceStep({
   onUpdate,
   onAdd,
   editing,
+  someoneHoldsLock = false,
+  onAskToEdit,
 }: PlaceStepProps) {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const drag = useSeatDrag(editing, (guestId, seatId) => {
-    const result = onPlace(guestId, seatId);
-    setNotice(result === "occupied" ? copy.seatTaken : null);
-  });
+  const drag = useSeatDrag(
+    editing,
+    (guestId, seatId) => {
+      const result = onPlace(guestId, seatId);
+      setNotice(result === "occupied" ? copy.seatTaken : null);
+    },
+    shouldAskToEdit(editing, someoneHoldsLock, "drag") ? (x, y) => onAskToEdit?.(x, y) : undefined,
+  );
+  const unseat = (guestId: string, point?: { x: number; y: number }) => {
+    if (!editing) {
+      if (point && shouldAskToEdit(editing, someoneHoldsLock, "change-seat")) onAskToEdit?.(point.x, point.y);
+      return;
+    }
+    onUnseat(guestId);
+  };
   const guestsById = useMemo(() => new Map(guests.map((guest) => [guest.id, guest])), [guests]);
   const dragging = drag.sessionGuestId ? guestsById.get(drag.sessionGuestId) : undefined;
 
@@ -83,7 +101,7 @@ export function PlaceStep({
             query={query}
             draggingGuestId={drag.sessionGuestId}
             onUpdate={onUpdate}
-            onUnseat={onUnseat}
+            onUnseat={unseat}
             onTrash={onTrash}
             onDragStart={drag.begin}
           />
@@ -101,7 +119,7 @@ export function PlaceStep({
             overSeat={drag.overSeat}
             draggingGuestId={drag.sessionGuestId}
             onSeatPointerDown={drag.begin}
-            onUnseat={onUnseat}
+            onUnseat={unseat}
             ignoreClick={drag.ignoreClick}
           />
         </div>
